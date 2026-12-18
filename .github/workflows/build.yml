@@ -1,0 +1,87 @@
+name: Firmware bauen
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: firmware
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: PlatformIO zwischenspeichern
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            .pio/libdeps
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: PlatformIO installieren
+        run: pip install -U platformio
+
+      - name: Firmware bauen
+        env:
+          PLATFORMIO_BUILD_FLAGS: >-
+            -DNW_BUILD=${{ github.run_number }}
+            -DNW_UPDATE_URL=\"https://github.com/${{ github.repository }}/releases/latest/download/nachtwecker-update.bin\"
+        run: pio run
+
+      - name: Dateien zusammenstellen
+        run: |
+          mkdir -p dist docs/firmware
+          cp .pio/build/nachtwecker/firmware.factory.bin dist/nachtwecker-komplett.bin
+          cp .pio/build/nachtwecker/firmware.bin dist/nachtwecker-update.bin
+          cp dist/nachtwecker-komplett.bin docs/firmware/nachtwecker-komplett.bin
+          ls -la dist
+
+      - name: Als Download ablegen
+        uses: actions/upload-artifact@v4
+        with:
+          name: nachtwecker-firmware
+          path: dist/
+
+      - name: Release erstellen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Nachtwecker 1.0.${{ github.run_number }}
+          body: |
+            nachtwecker-komplett.bin – zum ersten Aufspielen per USB (Adresse 0x0)
+            nachtwecker-update.bin – für Updates über WLAN
+          files: |
+            dist/nachtwecker-komplett.bin
+            dist/nachtwecker-update.bin
+          make_latest: true
+
+      - name: Flasher-Seite vorbereiten
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  pages:
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Flasher-Seite veröffentlichen
+        id: deploy
+        uses: actions/deploy-pages@v4

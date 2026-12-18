@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nachtwecker – Firmware aufspielen</title>
+<style>
+:root{--b1:#9AD4FF;--b2:#4DB0FA;--b3:#2490EC;--edge:#1A6FC2;--txt:#EAF5FF;--mut:#8FBDE6}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--txt);
+background:linear-gradient(180deg,#12315A,#050C18) fixed;min-height:100vh}
+main{max-width:640px;margin:0 auto;padding:18px}
+h1{font-size:24px;margin:6px 0 4px}
+.sub{color:var(--mut);margin:0 0 16px}
+.card{background:rgba(255,255,255,.08);border:1px solid rgba(154,212,255,.22);border-radius:18px;padding:16px;margin-bottom:14px}
+.step{display:flex;gap:12px;align-items:flex-start;margin:10px 0}
+.n{flex:none;width:30px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center;font-weight:800;color:#052440;
+background:linear-gradient(180deg,var(--b1),var(--b3));box-shadow:0 3px 0 var(--edge)}
+button{width:100%;font:inherit;font-size:18px;font-weight:800;border:0;border-radius:14px;padding:16px;margin:8px 0;cursor:pointer;color:#052440;
+background:linear-gradient(180deg,var(--b1),var(--b2) 55%,var(--b3));box-shadow:0 5px 0 var(--edge)}
+button:active{transform:translateY(4px);box-shadow:0 1px 0 var(--edge)}
+button:disabled{opacity:.45;transform:none}
+.status{padding:12px;border-radius:12px;background:rgba(0,0,0,.3);margin:8px 0;font-weight:600}
+.status.ok{background:rgba(77,176,250,.25)}
+.status.err{background:rgba(255,120,100,.22)}
+progress{width:100%;height:18px;display:none;margin:8px 0}
+pre{white-space:pre-wrap;font-size:12px;color:var(--mut);max-height:180px;overflow:auto;background:rgba(0,0,0,.3);padding:10px;border-radius:10px}
+label{display:flex;gap:10px;align-items:center;margin:8px 0}
+small,.hint{color:var(--mut)}
+ul{padding-left:20px;margin:6px 0}li{margin:4px 0}
+</style>
+</head>
+<body><main>
+<h1>Nachtwecker</h1>
+<p class="sub">Firmware direkt vom Handy aufspielen</p>
+
+<div class="card">
+  <div class="step"><div class="n">1</div><div>Nachtwecker mit dem USB-Kabel an das Handy anstecken.</div></div>
+  <div class="step"><div class="n">2</div><div>„Verbinden“ tippen und im Fenster das Gerät <b>USB JTAG/serial debug unit</b> wählen.</div></div>
+  <button id="connect">Verbinden</button>
+  <div class="step"><div class="n">3</div><div>„Firmware aufspielen“ tippen und warten, bis 100&nbsp;% erreicht sind (ca. 1–2 Minuten).</div></div>
+  <button id="flash" disabled>Firmware aufspielen</button>
+  <progress id="bar" value="0" max="100"></progress>
+  <div id="status" class="status">Bereit.</div>
+</div>
+
+<div class="card">
+  <b>Wenn es nicht klappt</b>
+  <ul>
+    <li>Erscheint kein Gerät: Kabel prüfen. Manche USB-C-auf-USB-C-Kabel gehen nicht – dann einen OTG-Adapter (USB-C auf USB-A) mit normalem USB-Kabel nehmen.</li>
+    <li>Gerät erscheint, aber Verbinden schlägt fehl: Taste <b>BOOT</b> gedrückt halten, kurz <b>RESET</b> drücken, BOOT loslassen. Dann noch einmal „Verbinden“.</li>
+    <li>Nach dem Aufspielen einmal <b>RESET</b> drücken, falls das Display dunkel bleibt.</li>
+  </ul>
+  <label><input type="checkbox" id="usb"> WebUSB verwenden (für Android, normalerweise automatisch)</label>
+  <label><input type="checkbox" id="erase"> Vorher alles löschen (nur bei Problemen)</label>
+  <div class="hint" style="margin-top:8px">Eigene Firmware-Datei (statt der aktuellen):</div>
+  <input type="file" id="file" accept=".bin">
+  <pre id="log"></pre>
+</div>
+<p class="hint">Spätere Updates gehen ohne Kabel: im Handy-Browser die Adresse öffnen, die der Nachtwecker unter <b>Einstellungen → WLAN</b> anzeigt (z.&nbsp;B. http://192.168.2.34).</p>
+</main>
+<script src="flasher.js"></script>
+</body></html>

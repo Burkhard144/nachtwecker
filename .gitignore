@@ -1,0 +1,7 @@
+.pio/
+.vscode/
+sim/obj/
+sim/out/
+sim/sim
+flasher/node_modules
+docs/firmware/

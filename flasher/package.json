@@ -1,0 +1,14 @@
+{
+  "name": "nachtwecker-flasher",
+  "private": true,
+  "scripts": {
+    "build": "esbuild main.js --bundle --minify --format=iife --target=chrome100 --outfile=../docs/flasher.js"
+  },
+  "dependencies": {
+    "esptool-js": "0.7.1",
+    "web-serial-polyfill": "1.0.15"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
