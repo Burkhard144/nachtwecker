@@ -10,12 +10,12 @@
 #include <HTTPUpdate.h>
 #include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
+#include <esp_wifi.h>
 
 static WebServer server(80);
 static bool serverStarted = false;
 static bool mdnsStarted = false;
 static int connState = 0;
-static uint32_t connStart = 0;
 static int scanState = 0;
 static std::vector<WifiNet> scanList;
 
@@ -32,15 +32,127 @@ bool netUpdateRunning() { return updRunning; }
 int netUpdateProgress() { return updProgress; }
 String netUpdateMessage() { return updMsg; }
 
+// ---------------- Verbinden mit Wiederholung und Fehlerauswertung ----------------
+static int attempt = 0;                  // 1..3
+static uint32_t attemptStart = 0;
+static volatile bool failSeen = false;   // Trennung waehrend des Versuchs
+static volatile uint32_t failAt = 0;
+static volatile uint8_t lastReason = 0;  // letzter Trennungsgrund vom WLAN-Treiber
+static volatile bool staAssoc = false;   // mit Router verbunden (evtl. noch ohne IP)
+static int failCode = 0;
+static bool attemptLowTx = false;
+static uint32_t lastAutoRetry = 0;
+static uint32_t lostSince = 0;
+
+static void onWifiEvent(arduino_event_id_t ev, arduino_event_info_t info) {
+  if (ev == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+    uint8_t r = info.wifi_sta_disconnected.reason;
+    staAssoc = false;
+    if (r == WIFI_REASON_ASSOC_LEAVE) return;  // selbst getrennt
+    lastReason = r ? r : 1;
+    failSeen = true;
+    failAt = millis();
+  } else if (ev == ARDUINO_EVENT_WIFI_STA_CONNECTED) {
+    staAssoc = true;
+  }
+}
+
+static void startAttempt(int n) {
+  attempt = n;
+  attemptStart = millis();
+  failSeen = false;
+  lastReason = 0;
+  attemptLowTx = cfg.s.wifiLowTx || n == 3;  // dritter Versuch mit weniger Sendeleistung
+  WiFi.setAutoReconnect(false);              // Wiederholungen steuern wir selbst
+  WiFi.disconnect();
+  delay(100);
+  WiFi.begin(cfg.s.wifiSsid.c_str(), cfg.s.wifiPass.c_str(), 0, nullptr, false);
+  WiFi.setTxPower(attemptLowTx ? WIFI_POWER_11dBm : WIFI_POWER_19_5dBm);
+  wifi_config_t c;
+  if (esp_wifi_get_config(WIFI_IF_STA, &c) == ESP_OK) {
+    c.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;  // WPA3 beider Varianten zulassen
+    c.sta.failure_retry_cnt = 2;
+    esp_wifi_set_config(WIFI_IF_STA, &c);
+  }
+  esp_wifi_connect();
+  connState = 1;
+}
+
+int netConnectAttempt() { return attempt; }
+
+String netFailText() {
+  const char* t;
+  switch (failCode) {
+    case 14: case 15: case 202: case 204:
+      t = "Passwort wird abgelehnt"; break;
+    case 201:
+      t = "Netz nicht erreichbar (nur 2,4 GHz)"; break;
+    case 18: case 19: case 20: case 21: case 22: case 24: case 210: case 211:
+      t = "Verschlüsselung passt nicht"; break;
+    case 2: case 4: case 200: case 203: case 205: case 212:
+      t = "Kein stabiler Kontakt zum Router"; break;
+    case 3: case 5: case 6: case 7: case 9:
+      t = "Router lehnt das Gerät ab"; break;
+    case 250:
+      t = "Router gibt keine IP-Adresse"; break;
+    default:
+      t = "Verbindung fehlgeschlagen"; break;
+  }
+  return String(t) + " · Code " + String(failCode);
+}
+
 void netConnect(const String& ssid, const String& pass) {
   cfg.s.wifiSsid = ssid;
   cfg.s.wifiPass = pass;
   configSaveNow();
-  WiFi.disconnect();
-  delay(50);
-  WiFi.begin(ssid.c_str(), pass.c_str());
-  connState = 1;
-  connStart = millis();
+  lastAutoRetry = millis();
+  startAttempt(1);
+}
+
+static void pollConnect() {
+  if (connState == 1) {
+    if (WiFi.status() == WL_CONNECTED) {
+      connState = 2;
+      attempt = 0;
+      lostSince = 0;
+      WiFi.setAutoReconnect(true);
+      if (attemptLowTx != cfg.s.wifiLowTx) {  // Einstellung merken, die funktioniert hat
+        cfg.s.wifiLowTx = attemptLowTx;
+        configSave();
+      }
+      return;
+    }
+    uint32_t el = millis() - attemptStart;
+    bool failed = (failSeen && millis() - failAt > 2500) || el > 15000;
+    if (failed && !(staAssoc && el < 15000)) {
+      int code = lastReason;
+      if (!code && staAssoc) code = 250;  // verbunden, aber keine IP
+      if (attempt < 3) {
+        startAttempt(attempt + 1);
+      } else {
+        failCode = code;
+        connState = 3;
+        attempt = 0;
+        lastAutoRetry = millis();
+        WiFi.setAutoReconnect(true);
+      }
+    }
+    return;
+  }
+  if (!cfg.s.wifiSsid.length()) return;
+  // Im Hintergrund weiter versuchen (Router war aus, Verbindung verloren …)
+  if (connState == 3 && millis() - lastAutoRetry > 120000) {
+    lastAutoRetry = millis();
+    startAttempt(1);
+  } else if (connState == 2 && WiFi.status() != WL_CONNECTED) {
+    if (!lostSince) lostSince = millis();
+    if (millis() - lostSince > 60000) {
+      lostSince = 0;
+      startAttempt(1);
+    }
+  } else if (connState == 2) {
+    lostSince = 0;
+  }
 }
 
 void netStartScan() {
@@ -230,24 +342,20 @@ static void runOnlineUpdate() {
 
 void netBegin() {
   WiFi.persistent(false);
+  WiFi.onEvent(onWifiEvent);
   WiFi.mode(WIFI_STA);
   WiFi.setHostname("nachtwecker");
   WiFi.setSleep(false);
-  WiFi.setAutoReconnect(true);
+  WiFi.setMinSecurity(WIFI_AUTH_WPA_PSK);
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
   configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "de.pool.ntp.org", "pool.ntp.org", "time.cloudflare.com");
-  if (cfg.s.wifiSsid.length()) {
-    WiFi.begin(cfg.s.wifiSsid.c_str(), cfg.s.wifiPass.c_str());
-    connState = 1;
-    connStart = millis();
-  }
+  if (cfg.s.wifiSsid.length()) startAttempt(1);
 }
 
 void netLoop() {
   pollScan();
-  if (connState == 1) {
-    if (WiFi.status() == WL_CONNECTED) connState = 2;
-    else if (millis() - connStart > 20000) connState = 3;
-  }
+  pollConnect();
   if (WiFi.status() == WL_CONNECTED) {
     if (!mdnsStarted) {
       mdnsStarted = MDNS.begin("nachtwecker");

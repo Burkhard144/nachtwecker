@@ -18,6 +18,14 @@ function status(t, cls) {
   s.textContent = t;
   s.className = "status " + (cls || "");
 }
+// Aktuelle Versionsnummer anzeigen
+fetch("firmware/version.txt", { cache: "no-store" })
+  .then((r) => (r.ok ? r.text() : ""))
+  .then((v) => {
+    if (v.trim()) $("ver").textContent = " · Version " + v.trim();
+  })
+  .catch(() => {});
+
 const terminal = { clean() {}, writeLine: (d) => log(d), write: (d) => log(d) };
 
 function api() {

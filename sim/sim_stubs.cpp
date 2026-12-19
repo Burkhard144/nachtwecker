@@ -103,11 +103,14 @@ std::vector<GeoResult> geoResults() {
 // Netz
 void netBegin() {}
 void netLoop() {}
-bool netConnected() { return true; }
+int simConn = 2;
+bool netConnected() { return simConn == 2; }
 String netSsid() { return "Heimnetz"; }
 String netIp() { return "192.168.2.34"; }
 void netConnect(const String&, const String&) {}
-int netConnectState() { return 2; }
+int netConnectState() { return simConn; }
+int netConnectAttempt() { return 0; }
+String netFailText() { return "Passwort wird abgelehnt · Code 15"; }
 void netStartScan() {}
 int netScanState() { return 2; }
 std::vector<WifiNet> netScanResults() {

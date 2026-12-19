@@ -68,8 +68,29 @@ static bool readTouchRaw(int& x, int& y) {
 }
 
 static void touchCb(lv_indev_drv_t* drv, lv_indev_data_t* data) {
+  static uint32_t lastSeen = 0;
+  static int lastX = 0, lastY = 0, jumps = 0;
   int x, y;
   bool pressed = readTouchRaw(x, y);
+  uint32_t now = millis();
+  if (pressed) {
+    // Einzelne Ausreisser (Sprung um viele Pixel) verwerfen
+    if (touchDown && (abs(x - lastX) > 70 || abs(y - lastY) > 70) && jumps < 1) {
+      jumps++;
+      x = lastX;
+      y = lastY;
+    } else {
+      jumps = 0;
+    }
+    lastSeen = now;
+    lastX = x;
+    lastY = y;
+  } else if (touchDown && now - lastSeen < 70) {
+    // kurze Aussetzer des Touch-Chips ueberbruecken, sonst entstehen Doppel-Tipper
+    pressed = true;
+    x = lastX;
+    y = lastY;
+  }
   if (pressed) {
     bool wasOff = curDuty < 0.5f && targetPct == 0;
     if (!touchDown && (wasOff || curDuty < 0.5f)) swallowTouch = true;  // Display war aus

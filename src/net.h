@@ -14,6 +14,8 @@ bool netConnected();
 String netSsid();
 String netIp();
 void netConnect(const String& ssid, const String& pass);  // speichert die Zugangsdaten
+int netConnectAttempt();      // 1..3 waehrend des Verbindens
+String netFailText();        // Klartext + Fehlercode nach Fehlschlag
 int netConnectState();   // 0 nichts, 1 verbindet, 2 verbunden, 3 fehlgeschlagen
 void netStartScan();
 int netScanState();      // 0 nichts, 1 sucht, 2 fertig

@@ -36,6 +36,7 @@ static void shot(const char* name) {
   printf("%s\n", path);
 }
 
+extern int simConn;
 int main() {
   setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
   tzset();
@@ -74,6 +75,7 @@ int main() {
   lv_scr_load(scrNight); lastMinuteShown = -1; shot("08_nachtansicht");
   setPage(3); openWifiDialog(); lastScanShown = -1; shot("09_wlan");
   openPassDialog("Heimnetz"); lv_textarea_set_text(dlgTa, "geheim123"); shot("10_wlan_passwort");
+  simConn = 3; openWifiDialog(); lastScanShown = -1; shot("14_wlan_fehler"); simConn = 2;
   openCityDialog(); shot("11_ort_suchen");
   simGeo = 2; lastGeoShown = -1; pump(); shot("12_ort_ergebnis");
   closeModal(); openNightDialog(); shot("13_nachtzeit");

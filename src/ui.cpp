@@ -1271,16 +1271,19 @@ static const char* kbSpecial[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "
                                   "\"", "'", "*", ":", ";", "_", "€", "$", "<", ">", "\\", "\n",
                                   LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
 #define KF LV_KEYBOARD_CTRL_BTN_FLAGS
+// Jede Taste loest erst beim Loslassen aus und wiederholt sich nicht.
+// So entstehen keine doppelten Zeichen, wenn der Finger etwas verrutscht oder laenger drueckt.
+#define K(w) ((lv_btnmatrix_ctrl_t)((int)LV_BTNMATRIX_CTRL_CLICK_TRIG | (int)LV_BTNMATRIX_CTRL_NO_REPEAT | (w)))
 static const lv_btnmatrix_ctrl_t kbCtrlText[] = {
-    KF | 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, KF | 6,
-    KF | 6, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-    4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-    KF | 4, 12, KF | 4, KF | 6};
+    KF | 5, K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), KF | 6,
+    KF | 6, K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4),
+    K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4),
+    KF | 4, K(12), KF | 4, KF | 6};
 static const lv_btnmatrix_ctrl_t kbCtrlSpecial[] = {
-    4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, KF | 6,
-    KF | 6, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-    4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-    KF | 4, 12, KF | 4, KF | 6};
+    K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), KF | 6,
+    KF | 6, K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4),
+    K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4), K(4),
+    KF | 4, K(12), KF | 4, KF | 6};
 
 static lv_obj_t* makeKeyboard(lv_obj_t* parent, lv_obj_t* ta) {
   lv_obj_t* kb = lv_keyboard_create(parent);
@@ -1451,8 +1454,9 @@ static void openPassDialog(const String& ssid) {
   lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
   button(modal, 420, 4, 48, 30, 0, IC_CLOSE, &nw_icon_18, onCloseModal);
   dlgTa = makeTextarea(modal, 12, 38, 300, "Passwort");
-  lv_textarea_set_password_mode(dlgTa, true);
-  button(modal, 318, 38, 44, 44, 0, LV_SYMBOL_EYE_OPEN, &nw_font_16, onPassEye);
+  lv_textarea_set_password_mode(dlgTa, false);  // sichtbar, damit Tippfehler auffallen
+  if (ssid == cfg.s.wifiSsid && cfg.s.wifiPass.length()) lv_textarea_set_text(dlgTa, cfg.s.wifiPass.c_str());
+  button(modal, 318, 38, 44, 44, 0, LV_SYMBOL_EYE_CLOSE, &nw_font_16, onPassEye);
   button(modal, 368, 38, 100, 44, 1, "Verbinden", &nw_font_14, onPassConnect);
   dlgKb = makeKeyboard(modal, dlgTa);
   lv_obj_add_event_cb(dlgKb, onPassKb, LV_EVENT_READY, nullptr);
@@ -1724,10 +1728,14 @@ static void uiTick(lv_timer_t*) {
       fillWifiList();
     }
     int cs = netConnectState();
-    if (cs != lastConnShown) {
-      lastConnShown = cs;
-      if (cs == 1) setTextFmt(dlgStatus, "Verbinde mit %s …", cfg.s.wifiSsid.c_str());
-      else if (cs == 3) setText(dlgStatus, "Verbindung fehlgeschlagen – Passwort prüfen");
+    int shown = cs * 10 + netConnectAttempt();
+    if (shown != lastConnShown) {
+      lastConnShown = shown;
+      if (cs == 1 && netConnectAttempt() > 1)
+        setTextFmt(dlgStatus, "Verbinde mit %s … (Versuch %d von 3)", cfg.s.wifiSsid.c_str(), netConnectAttempt());
+      else if (cs == 1) setTextFmt(dlgStatus, "Verbinde mit %s …", cfg.s.wifiSsid.c_str());
+      else if (cs == 3) setText(dlgStatus, netFailText().c_str());
+      setColor(dlgStatus, cs == 3 ? 0xFFB454 : COL_MUTED);
     }
     if (netConnected())
       setTextFmt(dlgStatus, "Verbunden mit %s · Webseite: http://%s", netSsid().c_str(), netIp().c_str());

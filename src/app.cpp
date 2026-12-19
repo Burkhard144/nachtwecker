@@ -79,6 +79,7 @@ void configBegin() {
   d.rotate180 = s["rotate180"] | d.rotate180;
   d.wifiSsid = s["wifiSsid"] | "";
   d.wifiPass = s["wifiPass"] | "";
+  d.wifiLowTx = s["wifiLowTx"] | false;
   d.updateUrl = s["updateUrl"] | "";
   if (d.updateUrl.isEmpty()) d.updateUrl = NW_UPDATE_URL;
 
@@ -139,6 +140,7 @@ void configSaveNow() {
   s["rotate180"] = d.rotate180;
   s["wifiSsid"] = d.wifiSsid;
   s["wifiPass"] = d.wifiPass;
+  s["wifiLowTx"] = d.wifiLowTx;
   s["updateUrl"] = d.updateUrl;
   JsonArray st = doc["stations"].to<JsonArray>();
   for (auto& x : cfg.stations) {

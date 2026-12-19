@@ -48,6 +48,7 @@ jobs:
           cp .pio/build/nachtwecker/firmware.factory.bin dist/nachtwecker-komplett.bin
           cp .pio/build/nachtwecker/firmware.bin dist/nachtwecker-update.bin
           cp dist/nachtwecker-komplett.bin docs/firmware/nachtwecker-komplett.bin
+          echo "1.0.${{ github.run_number }}" > docs/firmware/version.txt
           ls -la dist
 
       - name: Als Download ablegen

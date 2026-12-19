@@ -52,6 +52,7 @@ struct Settings {
   bool rotate180 = false;
   String wifiSsid;
   String wifiPass;
+  bool wifiLowTx = false;  // WLAN mit reduzierter Sendeleistung (manche Boards brauchen das)
   String updateUrl;
 };
 
