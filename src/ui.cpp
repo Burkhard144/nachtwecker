@@ -2,6 +2,9 @@
 // Bereiche: Start, Radio, Wecker, Einstellungen
 // Vollbild: Wecker bearbeiten, Wecker klingelt, Nachtansicht
 #include "ui.h"
+#ifdef ESP_PLATFORM
+#include <esp_heap_caps.h>
+#endif
 #include "app.h"
 #include "board.h"
 #include "radio.h"
@@ -236,6 +239,14 @@ static void setTextFmt(lv_obj_t* l, const char* fmt, ...) {
   va_end(ap);
   setText(l, b);
 }
+static uint32_t freeInternalKb() {
+#ifdef ESP_PLATFORM
+  return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024;
+#else
+  return 0;
+#endif
+}
+
 static void setColor(lv_obj_t* o, uint32_t col) {
   lv_color_t c = C(col);
   if (lv_obj_get_style_text_color(o, 0).full != c.full) lv_obj_set_style_text_color(o, c, 0);
@@ -1412,7 +1423,8 @@ static void openWifiDialog(bool scan) {
   lv_obj_t* ub = button(modal, 182, 266, 156, 44, 0, LV_SYMBOL_DOWNLOAD " Update holen", &nw_font_14, onOnlineUpdate);
   if (cfg.s.updateUrl.length() < 8) lv_obj_add_flag(ub, LV_OBJ_FLAG_HIDDEN);
   button(modal, 348, 266, 120, 44, 1, "Fertig", &nw_font_14, onCloseModal);
-  lv_obj_t* ver = label(modal, &nw_font_12, COL_MUTED, "Version " NW_VERSION);
+  lv_obj_t* ver = label(modal, &nw_font_12, COL_MUTED, "");
+  lv_label_set_text_fmt(ver, "Version " NW_VERSION " · %u kB", (unsigned)(freeInternalKb()));
   lv_obj_align(ver, LV_ALIGN_TOP_RIGHT, -76, 20);
   lastConnShown = -1;
   if (scan) onWifiRescan(nullptr);
@@ -1747,7 +1759,7 @@ static void uiTick(lv_timer_t*) {
     if (gs != lastGeoShown) {
       lastGeoShown = gs;
       if (gs == 2) showCityResults();
-      else if (gs == 3) setText(dlgStatus, "Suche fehlgeschlagen");
+      else if (gs == 3) setTextFmt(dlgStatus, "Suche fehlgeschlagen (Fehler %d)", geoError());
     }
   }
 

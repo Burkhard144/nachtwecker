@@ -3,6 +3,7 @@
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
+#include "webget.h"
 #include <ArduinoJson.h>
 
 static SemaphoreHandle_t mtx;
@@ -30,23 +31,13 @@ static String urlEncode(const String& s) {
   return out;
 }
 
-static bool httpsGet(const String& url, String& body) {
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  http.setTimeout(10000);
-  http.setConnectTimeout(8000);
-  http.setUserAgent("Nachtwecker/" NW_VERSION);
-  if (!http.begin(client, url)) return false;
-  int code = http.GET();
-  if (code != 200) {
-    Serial.printf("HTTP %d bei %s\n", code, url.c_str());
-    http.end();
-    return false;
-  }
-  body = http.getString();
-  http.end();
-  return true;
+static int gError = 0;
+int geoError() { return gError; }
+
+static bool httpsGet(const String& url, String& body, int* err = nullptr) {
+  int code = webGet(url, body, true, 10000);
+  if (err) *err = code;
+  return code == 200;
 }
 
 static bool fetchWeather(float lat, float lon) {
@@ -78,12 +69,13 @@ static void doGeo(const String& q) {
   String url = "https://geocoding-api.open-meteo.com/v1/search?name=" + urlEncode(q) +
                "&count=6&language=de&format=json";
   std::vector<GeoResult> res;
-  if (!httpsGet(url, body)) {
+  if (!httpsGet(url, body, &gError)) {
     gState = 3;
     return;
   }
   JsonDocument doc;
   if (deserializeJson(doc, body)) {
+    gError = -200;
     gState = 3;
     return;
   }
@@ -132,7 +124,7 @@ static void weatherTask(void*) {
 
 void weatherBegin() {
   mtx = xSemaphoreCreateMutex();
-  xTaskCreatePinnedToCore(weatherTask, "wetter", 10240, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(weatherTask, "wetter", 12288, nullptr, 1, nullptr, 0);
 }
 
 void weatherRefresh() {

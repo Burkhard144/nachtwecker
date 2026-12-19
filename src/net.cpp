@@ -11,6 +11,8 @@
 #include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
 #include <esp_wifi.h>
+#include <esp_heap_caps.h>
+#include "webget.h"
 
 static WebServer server(80);
 static bool serverStarted = false;
@@ -209,6 +211,8 @@ static void handleStatus() {
   d["rotate180"] = cfg.s.rotate180;
   d["updateUrl"] = cfg.s.updateUrl;
   d["heap"] = ESP.getFreeHeap();
+  d["heapInternal"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  d["heapBlock"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
   d["psram"] = ESP.getFreePsram();
   String s;
   serializeJson(d, s);
@@ -322,7 +326,9 @@ static void runOnlineUpdate() {
       displayLoop();
     }
   });
+  webLock();  // waehrend des Updates keine anderen Abrufe
   t_httpUpdate_return r = httpUpdate.update(client, cfg.s.updateUrl);
+  webUnlock();
   if (r == HTTP_UPDATE_OK) {
     updMsg = "Update fertig – Neustart";
     updProgress = 100;
@@ -341,6 +347,7 @@ static void runOnlineUpdate() {
 }
 
 void netBegin() {
+  webBegin();
   WiFi.persistent(false);
   WiFi.onEvent(onWifiEvent);
   WiFi.mode(WIFI_STA);

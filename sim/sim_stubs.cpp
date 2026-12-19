@@ -95,6 +95,7 @@ const char* weatherText(int) { return "Bewölkt"; }
 const char* weatherIcon(int, bool) { return "\xEF\x83\x82"; }
 void geoSearch(const String&) {}
 int simGeo = 0;
+int geoError() { return -1; }
 int geoState() { return simGeo; }
 std::vector<GeoResult> geoResults() {
   return {{"Köln", "Nordrhein-Westfalen · DE", 50.93f, 6.95f}, {"Köln-Porz", "Nordrhein-Westfalen · DE", 50.88f, 7.05f}};

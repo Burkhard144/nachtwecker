@@ -26,5 +26,6 @@ const char* weatherIcon(int code, bool day);  // Symbol aus nw_icon_*
 
 // Ortssuche (laeuft im Hintergrund)
 void geoSearch(const String& q);
+int geoError();                        // Fehlercode der letzten Ortssuche
 int geoState();                         // 0 bereit, 1 sucht, 2 fertig, 3 Fehler
 std::vector<GeoResult> geoResults();

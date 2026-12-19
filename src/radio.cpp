@@ -7,6 +7,7 @@
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
+#include "webget.h"
 #include <ArduinoJson.h>
 
 enum : uint8_t { CMD_PLAY = 1, CMD_STOP, CMD_VOL, CMD_BEEP };
@@ -39,9 +40,11 @@ static uint8_t curVolume = 50;
 static int foundIdx = -1;
 static String foundUrl, foundName;
 
-static const char* RB_HOSTS[] = {"de1.api.radio-browser.info", "de2.api.radio-browser.info",
-                                 "fi1.api.radio-browser.info", "nl1.api.radio-browser.info",
-                                 "at1.api.radio-browser.info"};
+// de1 wird abgeschaltet, de2 ist der deutsche Hauptserver
+static const char* RB_HOSTS[] = {"de2.api.radio-browser.info", "fi1.api.radio-browser.info",
+                                 "api.radio-browser.info", "de1.api.radio-browser.info",
+                                 "nl1.api.radio-browser.info", "at1.api.radio-browser.info"};
+static int lastRbError = 0;  // letzter Fehlercode des Senderverzeichnisses
 
 static void lock() { xSemaphoreTake(mtx, portMAX_DELAY); }
 static void unlock() { xSemaphoreGive(mtx); }
@@ -72,25 +75,19 @@ static bool rbQuery(const String& query, JsonDocument& doc, int limit) {
   filter[0]["countrycode"] = true;
   filter[0]["votes"] = true;
   for (const char* host : RB_HOSTS) {
-    WiFiClientSecure client;
-    client.setInsecure();
-    HTTPClient http;
-    http.setTimeout(8000);
-    http.setConnectTimeout(6000);
-    http.setUserAgent("Nachtwecker/" NW_VERSION " (ESP32)");
-    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
     String url = String("https://") + host + "/json/stations/search?name=" + urlEncode(query) +
                  "&limit=" + limit + "&hidebroken=true&order=clickcount&reverse=true";
-    if (!http.begin(client, url)) continue;
-    int code = http.GET();
+    String body;
+    int code = webGet(url, body, true, 8000);
     if (code == 200) {
-      String body = http.getString();
-      http.end();
       DeserializationError e = deserializeJson(doc, body, DeserializationOption::Filter(filter));
-      if (!e && doc.is<JsonArray>()) return true;
-    } else {
-      http.end();
+      if (!e && doc.is<JsonArray>()) {
+        lastRbError = 0;
+        return true;
+      }
+      code = -200;  // Antwort unlesbar
     }
+    lastRbError = code;
     Serial.printf("Senderverzeichnis %s: Fehler %d\n", host, code);
   }
   return false;
@@ -124,6 +121,7 @@ static bool findStream(const String& search, const String& name, String& outUrl)
     else if (codec == "OGG" || codec == "FLAC") score += 1;
     else score -= 10;
     if (cc == "DE") score += 2;
+    if (u.startsWith("http://")) score += 3;  // ohne Verschluesselung: weniger Speicher
     if (br >= 128) score += 1;
     if (score > bestScore) {
       bestScore = score;
@@ -199,7 +197,13 @@ static void startStream() {
     if (!findStream(curSearch.length() ? curSearch : curName, curName, u)) {
       failCount++;
       lastAttempt = millis();
-      setStatus(true, false, curName, "Sender nicht gefunden");
+      if (lastRbError) {
+        static char msg[64];
+        snprintf(msg, sizeof(msg), "Senderliste nicht erreichbar (Fehler %d)", lastRbError);
+        setStatus(true, false, curName, msg);
+      } else {
+        setStatus(true, false, curName, "Sender nicht gefunden");
+      }
       return;
     }
     curUrl = u;
