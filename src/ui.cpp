@@ -24,6 +24,7 @@ LV_FONT_DECLARE(nw_font_40);
 LV_FONT_DECLARE(nw_clock_100);
 LV_FONT_DECLARE(nw_clock_118);
 LV_FONT_DECLARE(nw_clock_156);
+LV_FONT_DECLARE(nw_font_32);
 LV_FONT_DECLARE(nw_icon_18);
 LV_FONT_DECLARE(nw_icon_24);
 LV_FONT_DECLARE(nw_icon_40);
@@ -1225,8 +1226,8 @@ static void buildNight() {
   lv_obj_set_style_bg_opa(scrNight, LV_OPA_COVER, 0);
   lv_obj_add_flag(scrNight, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(scrNight, onNightTap, LV_EVENT_CLICKED, nullptr);
-  lbNDate = label(scrNight, &nw_font_14, COL_NIGHT_TXT, "");
-  lv_obj_align(lbNDate, LV_ALIGN_TOP_MID, 0, 18);
+  lbNDate = label(scrNight, &nw_font_32, COL_NIGHT_TXT, "");
+  lv_obj_align(lbNDate, LV_ALIGN_TOP_MID, 0, 12);
   // Nachtuhr ueber die ganze Breite: jede Ziffer hat einen festen Platz,
   // damit die Uhr immer gleich breit ist und beim Umspringen nicht wandert.
   lv_obj_t* nBox = lv_obj_create(scrNight);
@@ -1235,7 +1236,7 @@ static void buildNight() {
   lv_obj_clear_flag(nBox, LV_OBJ_FLAG_SCROLLABLE);
   const int DW = 106, CW = 44;  // Ziffer- und Doppelpunktbreite: 4*106 + 44 = 468 px
   lv_obj_set_size(nBox, 4 * DW + CW, 130);
-  lv_obj_align(nBox, LV_ALIGN_CENTER, 0, -4);
+  lv_obj_align(nBox, LV_ALIGN_CENTER, 0, 10);
   int nx = 0;
   for (int i = 0; i < 5; i++) {
     int w = i == 2 ? CW : DW;
