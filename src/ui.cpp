@@ -23,7 +23,7 @@ LV_FONT_DECLARE(nw_font_28);
 LV_FONT_DECLARE(nw_font_40);
 LV_FONT_DECLARE(nw_clock_100);
 LV_FONT_DECLARE(nw_clock_118);
-LV_FONT_DECLARE(nw_clock_136);
+LV_FONT_DECLARE(nw_clock_156);
 LV_FONT_DECLARE(nw_icon_18);
 LV_FONT_DECLARE(nw_icon_24);
 LV_FONT_DECLARE(nw_icon_40);
@@ -105,7 +105,8 @@ static Alarm editA;
 // Wecker klingelt
 static lv_obj_t *lbRingTime, *lbRingSub, *lbSnoozeSub, *ringCircle;
 // Nacht
-static lv_obj_t *lbNDate, *lbNClock, *lbNAlarm, *lbNRadio, *lbNHint;
+static lv_obj_t *lbNDate, *lbNAlarm, *lbNRadio, *lbNHint;
+static lv_obj_t* nDig[5];  // Nachtuhr: Ziffer, Ziffer, Doppelpunkt, Ziffer, Ziffer
 
 // Dialog-Zustaende
 static lv_obj_t *dlgList = nullptr, *dlgStatus = nullptr, *dlgTa = nullptr, *dlgKb = nullptr;
@@ -1226,9 +1227,24 @@ static void buildNight() {
   lv_obj_add_event_cb(scrNight, onNightTap, LV_EVENT_CLICKED, nullptr);
   lbNDate = label(scrNight, &nw_font_14, COL_NIGHT_TXT, "");
   lv_obj_align(lbNDate, LV_ALIGN_TOP_MID, 0, 18);
-  lbNClock = label(scrNight, &nw_clock_136, 0x3A78B5, "--:--");
-  lv_obj_set_style_text_letter_space(lbNClock, -4, 0);
-  lv_obj_align(lbNClock, LV_ALIGN_CENTER, 0, -4);
+  // Nachtuhr ueber die ganze Breite: jede Ziffer hat einen festen Platz,
+  // damit die Uhr immer gleich breit ist und beim Umspringen nicht wandert.
+  lv_obj_t* nBox = lv_obj_create(scrNight);
+  lv_obj_remove_style_all(nBox);
+  lv_obj_clear_flag(nBox, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(nBox, LV_OBJ_FLAG_SCROLLABLE);
+  const int DW = 106, CW = 44;  // Ziffer- und Doppelpunktbreite: 4*106 + 44 = 468 px
+  lv_obj_set_size(nBox, 4 * DW + CW, 130);
+  lv_obj_align(nBox, LV_ALIGN_CENTER, 0, -4);
+  int nx = 0;
+  for (int i = 0; i < 5; i++) {
+    int w = i == 2 ? CW : DW;
+    nDig[i] = label(nBox, &nw_clock_156, 0x3A78B5, i == 2 ? ":" : "-");
+    lv_obj_set_width(nDig[i], w);
+    lv_obj_set_style_text_align(nDig[i], LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(nDig[i], LV_ALIGN_LEFT_MID, nx, 0);
+    nx += w;
+  }
   lbNAlarm = label(scrNight, &nw_font_14, COL_NIGHT_TXT, "");
   lv_obj_align(lbNAlarm, LV_ALIGN_BOTTOM_LEFT, 18, -14);
   lbNHint = label(scrNight, &nw_font_12, 0x3E6387, "Antippen zum Aufwecken");
@@ -1635,7 +1651,10 @@ static void updateStart(const struct tm& t, bool tv, const RadioStatus& rs) {
       lastMinuteShown = t.tm_min;
       String hm = hhmm(t.tm_hour, t.tm_min);
       setText(lbClock, hm.c_str());
-      setText(lbNClock, hm.c_str());
+      for (int i = 0; i < 5 && i < (int)hm.length(); i++) {
+        char ch[2] = {hm[i], 0};
+        setText(nDig[i], ch);
+      }
     }
     String d = String(WEEKDAY_LONG[t.tm_wday]) + ", " + t.tm_mday + ". " + MONTH_LONG[t.tm_mon];
     if (d != lastDateShown) {
@@ -1801,7 +1820,7 @@ static void uiTick(lv_timer_t*) {
     target = off ? 0 : (night ? cfg.s.nightBrightness : cfg.s.brightness);
   }
   if (lv_scr_act() == scrNight) {
-    setColor(lbNClock, NIGHT_COLORS[cfg.s.clockColor]);
+    for (int i = 0; i < 5; i++) setColor(nDig[i], NIGHT_COLORS[cfg.s.clockColor]);
   }
   displaySetTarget(target);
 }
