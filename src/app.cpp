@@ -70,6 +70,8 @@ void configBegin() {
   d.nightBrightness = s["nightBrightness"] | d.nightBrightness;
   d.displayOff = s["displayOff"] | d.displayOff;
   if (d.displayOff > 3) d.displayOff = 0;
+  d.displayOffNight = s["displayOffNight"] | d.displayOffNight;
+  if (d.displayOffNight > 3) d.displayOffNight = 0;
   d.city = s["city"] | "";
   d.lat = s["lat"].isNull() ? NAN : s["lat"].as<float>();
   d.lon = s["lon"].isNull() ? NAN : s["lon"].as<float>();
@@ -131,6 +133,7 @@ void configSaveNow() {
   s["nightTo"] = d.nightTo;
   s["nightBrightness"] = d.nightBrightness;
   s["displayOff"] = d.displayOff;
+  s["displayOffNight"] = d.displayOffNight;
   s["city"] = d.city;
   if (!isnan(d.lat)) s["lat"] = d.lat;
   if (!isnan(d.lon)) s["lon"] = d.lon;

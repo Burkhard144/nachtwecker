@@ -97,7 +97,7 @@ static std::vector<int> stRowIdx;
 static lv_obj_t *alList, *lbSnooze;
 // Einstellungen
 static lv_obj_t *lbWifiSub, *lbBright, *slBright, *swatch[6], *swNight, *lbNightRange, *lbNightBright, *slNight, *nightRow,
-    *offChip[4], *lbCity;
+    *lbOff, *lbCity;
 // Wecker bearbeiten
 static lv_obj_t *lbEditTitle, *rlHour, *rlMin, *btnOnce, *btnWeek, *onceBox, *lbOnce, *daysRow, *dayBtn[7], *ddTone, *lbEVol,
     *slEVol, *btnDel;
@@ -111,7 +111,10 @@ static lv_obj_t* nDig[5];  // Nachtuhr: Ziffer, Ziffer, Doppelpunkt, Ziffer, Zif
 
 // Dialog-Zustaende
 static lv_obj_t *dlgList = nullptr, *dlgStatus = nullptr, *dlgTa = nullptr, *dlgKb = nullptr;
-static int dlgKind = 0;  // 1 WLAN, 2 Passwort, 3 Ort, 4 Nachtzeit
+static int dlgKind = 0;  // 1 WLAN, 2 Passwort, 3 Ort, 4 Nachtzeit, 5 Display aus
+static lv_obj_t* offDay[4];
+static lv_obj_t* offNight[4];
+static const char* OFF_TXT[4] = {"Nie", "1 Min", "5 Min", "15 Min"};
 static String dlgSsid;
 static int lastScanShown = -1;
 static int lastConnShown = -1;
@@ -852,11 +855,24 @@ static void onSwatch(lv_event_t* e) {
   refreshSettings();
 }
 
+static void refreshOffDialog() {
+  for (int i = 0; i < 4; i++) {
+    styleBtn(offDay[i], i == cfg.s.displayOff ? 3 : 2);
+    styleBtn(offNight[i], i == cfg.s.displayOffNight ? 3 : 2);
+  }
+}
+
 static void onOffChip(lv_event_t* e) {
-  cfg.s.displayOff = (int)(intptr_t)lv_event_get_user_data(e);
+  int v = (int)(intptr_t)lv_event_get_user_data(e);
+  if (v >= 10) cfg.s.displayOffNight = v - 10;
+  else cfg.s.displayOff = v;
   configSave();
+  refreshOffDialog();
   refreshSettings();
 }
+
+static void openOffDialog();
+static void onOffCard(lv_event_t*) { openOffDialog(); }
 
 static lv_obj_t* settingsHeader(lv_obj_t* c, const char* icon, const char* title) {
   lv_obj_t* ic = label(c, &nw_icon_18, COL_ACCENT, icon);
@@ -944,10 +960,19 @@ static void buildSettings(lv_obj_t* pg) {
 
   // Display aus nach
   lv_obj_t* c6 = card(pg, X2, 180, W, 64);
-  settingsHeader(c6, IC_DESKTOP, "Display aus nach");
-  const char* offs[4] = {"Nie", "1 Min", "5 Min", "15 Min"};
-  for (int i = 0; i < 4; i++)
-    offChip[i] = button(c6, 12 + i * 51, 34, 46, 24, 2, offs[i], &nw_font_12, onOffChip, (void*)(intptr_t)i);
+  lv_obj_add_flag(c6, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_bg_opa(c6, 44, LV_STATE_PRESSED);
+  lv_obj_add_event_cb(c6, onOffCard, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* di = label(c6, &nw_icon_24, COL_ACCENT, IC_DESKTOP);
+  lv_obj_align(di, LV_ALIGN_LEFT_MID, 12, 0);
+  lv_obj_t* dt = label(c6, &nw_font_14, COL_TEXT, "Display aus nach");
+  lv_obj_set_pos(dt, 48, 13);
+  lbOff = label(c6, &nw_font_12, COL_MUTED, "");
+  lv_obj_set_pos(lbOff, 48, 34);
+  lv_obj_set_width(lbOff, 146);
+  lv_label_set_long_mode(lbOff, LV_LABEL_LONG_DOT);
+  lv_obj_t* ch6 = label(c6, &nw_icon_18, COL_MUTED, IC_CHEV_R);
+  lv_obj_align(ch6, LV_ALIGN_RIGHT_MID, -10, 0);
 }
 
 static void refreshSettings() {
@@ -968,7 +993,7 @@ static void refreshSettings() {
   setTextFmt(lbNightRange, "%s – %s", hhmm(cfg.s.nightFrom / 60, cfg.s.nightFrom % 60).c_str(),
                         hhmm(cfg.s.nightTo / 60, cfg.s.nightTo % 60).c_str());
   // Display aus
-  for (int i = 0; i < 4; i++) styleBtn(offChip[i], i == cfg.s.displayOff ? 3 : 2);
+  setTextFmt(lbOff, "Tag %s · Nacht %s", OFF_TXT[cfg.s.displayOff], OFF_TXT[cfg.s.displayOffNight]);
   // Ort
   setText(lbCity, cfg.s.city.length() ? cfg.s.city.c_str() : "Antippen zum Auswählen");
 }
@@ -1594,6 +1619,34 @@ static lv_obj_t* smallRoller(lv_obj_t* p, int x, int y, const String& opts, int 
   return r;
 }
 
+static void openOffDialog() {
+  newModal("Display ausschalten nach");
+  dlgKind = 5;
+  const char* titles[2] = {"Tagsüber", "Im Nachtmodus"};
+  const char* icons[2] = {IC_SUN, IC_MOON};
+  for (int r = 0; r < 2; r++) {
+    lv_obj_t* c = card(modal, 12, 56 + r * 100, 456, 92);
+    lv_obj_t* ic = label(c, &nw_icon_18, COL_ACCENT, icons[r]);
+    lv_obj_set_pos(ic, 14, 11);
+    lv_obj_t* t = label(c, &nw_font_16, COL_TEXT, titles[r]);
+    lv_obj_set_pos(t, 42, 10);
+    for (int i = 0; i < 4; i++) {
+      lv_obj_t* b = button(c, 12 + i * 110, 40, 102, 40, 2, OFF_TXT[i], &nw_font_16, onOffChip,
+                           (void*)(intptr_t)(r ? 10 + i : i));
+      if (r) offNight[i] = b;
+      else offDay[i] = b;
+    }
+  }
+  if (!cfg.s.nightEnabled) {
+    lv_obj_t* h = label(modal, &nw_font_12, COL_MUTED, "Nachtmodus ist ausgeschaltet");
+    lv_obj_align(h, LV_ALIGN_TOP_RIGHT, -26, 168);
+  }
+  lv_obj_t* hint = label(modal, &nw_font_12, COL_MUTED, "Antippen schaltet das Display wieder ein.");
+  lv_obj_set_pos(hint, 16, 280);
+  button(modal, 328, 264, 140, 44, 1, IC_CHECK " Fertig", &nw_font_14, onCloseModal);
+  refreshOffDialog();
+}
+
 static void openNightDialog() {
   newModal("Nachtmodus-Zeit");
   dlgKind = 4;
@@ -1816,7 +1869,7 @@ static void uiTick(lv_timer_t*) {
     }
     if (!night && act == scrNight) setPage(0);
     if (!night && idle > 120000 && act == scrMain && curPage != 0 && !modal) setPage(0);
-    uint16_t offMin = DISPLAY_OFF_MIN[cfg.s.displayOff];
+    uint16_t offMin = DISPLAY_OFF_MIN[night ? cfg.s.displayOffNight : cfg.s.displayOff];
     bool off = offMin && idle > (uint32_t)offMin * 60000UL && !netUpdateRunning();
     target = off ? 0 : (night ? cfg.s.nightBrightness : cfg.s.brightness);
   }

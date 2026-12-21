@@ -43,6 +43,7 @@ struct Settings {
   uint16_t nightTo = 6 * 60 + 30;
   uint8_t nightBrightness = 10;  // 1..100 %
   uint8_t displayOff = 0;        // 0 = nie, 1 = 1 Min, 2 = 5 Min, 3 = 15 Min
+  uint8_t displayOffNight = 0;   // dasselbe fuer die Nachtzeit (Standard: nie)
   String city;
   float lat = NAN;
   float lon = NAN;
