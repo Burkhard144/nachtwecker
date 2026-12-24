@@ -86,7 +86,7 @@ static lv_obj_t* ovUpdate = nullptr;
 static lv_obj_t *ovUpdLabel, *ovUpdBar;
 
 // Start
-static lv_obj_t *lbDate, *lbClock, *lbRadioInd, *lbWifi, *lbWIcon, *lbWTemp, *lbWDesc, *lbWSub, *lbNA1, *lbNA2, *lbNA3;
+static lv_obj_t *lbDate, *lbRadioInd, *lbWifi, *lbWIcon, *lbWTemp, *lbWDesc, *lbWSub, *lbNA1, *lbNA2, *lbNA3;
 // Radio
 static lv_obj_t *btnAll, *btnFav, *stList, *lbRStatus, *lbRName, *lbRTitle, *lbPlayIcon, *lbVol, *slVol;
 static bool onlyFav = false;
@@ -104,10 +104,9 @@ static lv_obj_t *lbEditTitle, *rlHour, *rlMin, *btnOnce, *btnWeek, *onceBox, *lb
 static int editIdx = -1;
 static Alarm editA;
 // Wecker klingelt
-static lv_obj_t *lbRingTime, *lbRingSub, *lbSnoozeSub, *ringCircle;
+static lv_obj_t *lbRingSub, *lbSnoozeSub, *ringCircle;
 // Nacht
 static lv_obj_t *lbNDate, *lbNAlarm, *lbNRadio, *lbNHint;
-static lv_obj_t* nDig[5];  // Nachtuhr: Ziffer, Ziffer, Doppelpunkt, Ziffer, Ziffer
 
 // Dialog-Zustaende
 static lv_obj_t *dlgList = nullptr, *dlgStatus = nullptr, *dlgTa = nullptr, *dlgKb = nullptr;
@@ -261,6 +260,101 @@ static void setHidden(lv_obj_t* o, bool h) {
   if (h) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
   else lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
+
+// ---- Grosse Uhr ----
+// Stunden ohne fuehrende Null (4:23), jede Ziffer auf festem Platz, damit die Uhr
+// beim Umspringen nicht wandert, als Ganzes mittig. Der Doppelpunkt besteht aus
+// zwei Punkten und ist halb so gross wie der der Schrift.
+struct BigClock {
+  lv_obj_t* box = nullptr;
+  lv_obj_t* dig[4] = {};
+  lv_obj_t* dot[2] = {};
+  int dw = 0, cw = 0, dotD = 0, dotY0 = 0, dotY1 = 0;
+  int lastH = -2, lastM = -2;
+  uint32_t color = 0;
+};
+
+static void bigClockColor(BigClock& c, uint32_t col) {
+  if (col == c.color) return;
+  c.color = col;
+  for (int i = 0; i < 4; i++) lv_obj_set_style_text_color(c.dig[i], C(col), 0);
+  for (int i = 0; i < 2; i++) lv_obj_set_style_bg_color(c.dot[i], C(col), 0);
+}
+
+static void bigClockSet(BigClock& c, int h, int m) {  // h < 0: keine Uhrzeit
+  if (h == c.lastH && m == c.lastM) return;
+  c.lastH = h;
+  c.lastM = m;
+  char hs[3], ms[3];
+  if (h < 0) {
+    strcpy(hs, "--");
+    strcpy(ms, "--");
+  } else {
+    snprintf(hs, sizeof(hs), "%d", h);
+    snprintf(ms, sizeof(ms), "%02d", m);
+  }
+  int nh = strlen(hs);
+  int x = 0;
+  for (int i = 0; i < 2; i++) {
+    bool used = i < nh;
+    setHidden(c.dig[i], !used);
+    if (!used) continue;
+    char t[2] = {hs[i], 0};
+    setText(c.dig[i], t);
+    lv_obj_set_x(c.dig[i], x);
+    x += c.dw;
+  }
+  int dx = x + (c.cw - c.dotD) / 2;
+  lv_obj_set_pos(c.dot[0], dx, c.dotY0);
+  lv_obj_set_pos(c.dot[1], dx, c.dotY1);
+  x += c.cw;
+  for (int i = 0; i < 2; i++) {
+    char t[2] = {ms[i], 0};
+    setText(c.dig[2 + i], t);
+    lv_obj_set_x(c.dig[2 + i], x);
+    x += c.dw;
+  }
+  lv_obj_set_width(c.box, x);
+}
+
+static void bigClockCreate(BigClock& c, lv_obj_t* parent, const lv_font_t* font, int dw, uint32_t col) {
+  c.box = lv_obj_create(parent);
+  lv_obj_remove_style_all(c.box);
+  lv_obj_clear_flag(c.box, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(c.box, LV_OBJ_FLAG_SCROLLABLE);
+  int lh = lv_font_get_line_height(font);
+  lv_obj_set_height(c.box, lh);
+  c.dw = dw;
+  for (int i = 0; i < 4; i++) {
+    c.dig[i] = label(c.box, font, col, "-");
+    lv_obj_set_width(c.dig[i], dw);
+    lv_obj_set_style_text_align(c.dig[i], LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_y(c.dig[i], 0);
+  }
+  // Doppelpunkt der Schrift ausmessen und halb so gross nachbauen
+  lv_font_glyph_dsc_t g;
+  lv_font_get_glyph_dsc(font, &g, ':', 0);
+  int centerY = lh - font->base_line - g.ofs_y - g.box_h / 2;  // Mitte des Doppelpunkts
+  c.dotD = g.box_w / 2 < 4 ? 4 : g.box_w / 2;
+  int dist = (g.box_h - g.box_w) / 2;                          // Abstand der Punktmitten
+  c.dotY0 = centerY - dist / 2 - c.dotD / 2;
+  c.dotY1 = centerY + dist / 2 - c.dotD / 2;
+  c.cw = c.dotD * 2 + 6;
+  for (int i = 0; i < 2; i++) {
+    lv_obj_t* d = lv_obj_create(c.box);
+    lv_obj_remove_style_all(d);
+    lv_obj_clear_flag(d, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(d, c.dotD, c.dotD);
+    lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(d, C(col), 0);
+    c.dot[i] = d;
+  }
+  c.color = col;
+  bigClockSet(c, -1, 0);
+}
+
+static BigClock clkStart, clkNight, clkRing;
 static void setBgOpa(lv_obj_t* o, lv_opa_t v) {
   if (lv_obj_get_style_bg_opa(o, 0) != v) lv_obj_set_style_bg_opa(o, v, 0);
 }
@@ -489,9 +583,8 @@ static void buildStart(lv_obj_t* pg) {
   lv_label_set_long_mode(lbRadioInd, LV_LABEL_LONG_DOT);
   lv_obj_set_style_max_width(lbRadioInd, 200, 0);
 
-  lbClock = label(pg, &nw_clock_118, CLOCK_COLORS[0], "--:--");
-  lv_obj_set_style_text_letter_space(lbClock, -3, 0);
-  lv_obj_align(lbClock, LV_ALIGN_TOP_MID, 0, 32);
+  bigClockCreate(clkStart, pg, &nw_clock_118, 78, CLOCK_COLORS[0]);
+  lv_obj_align(clkStart.box, LV_ALIGN_TOP_MID, 0, 32);
 
   // Wetter
   lv_obj_t* w = card(pg, 14, 160, 221, 74);
@@ -533,7 +626,7 @@ static void buildStart(lv_obj_t* pg) {
 }
 
 static void updateClockColor() {
-  lv_obj_set_style_text_color(lbClock, C(CLOCK_COLORS[cfg.s.clockColor]), 0);
+  bigClockColor(clkStart, CLOCK_COLORS[cfg.s.clockColor]);
 }
 
 // ---------------------------------------------------------------------------
@@ -1210,9 +1303,8 @@ static void buildRing() {
   lv_obj_t* hdr = label(scrRing, &nw_font_12, COL_ACCENT, IC_BELL "  WECKER");
   lv_obj_set_style_text_letter_space(hdr, 2, 0);
   lv_obj_align(hdr, LV_ALIGN_TOP_MID, 0, 20);
-  lbRingTime = label(scrRing, &nw_clock_100, COL_TEXT, "06:30");
-  lv_obj_set_style_text_letter_space(lbRingTime, -2, 0);
-  lv_obj_align(lbRingTime, LV_ALIGN_TOP_MID, 0, 42);
+  bigClockCreate(clkRing, scrRing, &nw_clock_100, 66, COL_TEXT);
+  lv_obj_align(clkRing.box, LV_ALIGN_TOP_MID, 0, 42);
   lbRingSub = label(scrRing, &nw_font_14, COL_TEXT2, "");
   lv_obj_align(lbRingSub, LV_ALIGN_TOP_MID, 0, 158);
 
@@ -1230,7 +1322,7 @@ static void prepareRing() {
   int idx = alarmRingingIndex();
   if (idx < 0 || idx >= (int)cfg.alarms.size()) return;
   const Alarm& a = cfg.alarms[idx];
-  lv_label_set_text(lbRingTime, hhmm(a.hour, a.minute).c_str());
+  bigClockSet(clkRing, a.hour, a.minute);
   struct tm t = localTm(nowTime());
   String s = String(WEEKDAY_LONG[t.tm_wday]) + ", " + t.tm_mday + ". " + MONTH_LONG[t.tm_mon] + " · " + stationName(a.station);
   lv_label_set_text(lbRingSub, s.c_str());
@@ -1253,24 +1345,9 @@ static void buildNight() {
   lv_obj_add_event_cb(scrNight, onNightTap, LV_EVENT_CLICKED, nullptr);
   lbNDate = label(scrNight, &nw_font_32, COL_NIGHT_TXT, "");
   lv_obj_align(lbNDate, LV_ALIGN_TOP_MID, 0, 12);
-  // Nachtuhr ueber die ganze Breite: jede Ziffer hat einen festen Platz,
-  // damit die Uhr immer gleich breit ist und beim Umspringen nicht wandert.
-  lv_obj_t* nBox = lv_obj_create(scrNight);
-  lv_obj_remove_style_all(nBox);
-  lv_obj_clear_flag(nBox, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_clear_flag(nBox, LV_OBJ_FLAG_SCROLLABLE);
-  const int DW = 106, CW = 44;  // Ziffer- und Doppelpunktbreite: 4*106 + 44 = 468 px
-  lv_obj_set_size(nBox, 4 * DW + CW, 130);
-  lv_obj_align(nBox, LV_ALIGN_CENTER, 0, 10);
-  int nx = 0;
-  for (int i = 0; i < 5; i++) {
-    int w = i == 2 ? CW : DW;
-    nDig[i] = label(nBox, &nw_clock_156, 0x3A78B5, i == 2 ? ":" : "-");
-    lv_obj_set_width(nDig[i], w);
-    lv_obj_set_style_text_align(nDig[i], LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(nDig[i], LV_ALIGN_LEFT_MID, nx, 0);
-    nx += w;
-  }
+  // Nachtuhr: grosse Ziffern auf festen Plaetzen, mittig
+  bigClockCreate(clkNight, scrNight, &nw_clock_156, 106, 0x3A78B5);
+  lv_obj_align(clkNight.box, LV_ALIGN_CENTER, 0, 10);
   lbNAlarm = label(scrNight, &nw_font_14, COL_NIGHT_TXT, "");
   lv_obj_align(lbNAlarm, LV_ALIGN_BOTTOM_LEFT, 18, -14);
   lbNHint = label(scrNight, &nw_font_12, 0x3E6387, "Antippen zum Aufwecken");
@@ -1703,12 +1780,8 @@ static void updateStart(const struct tm& t, bool tv, const RadioStatus& rs) {
   if (tv) {
     if (t.tm_min != lastMinuteShown) {
       lastMinuteShown = t.tm_min;
-      String hm = hhmm(t.tm_hour, t.tm_min);
-      setText(lbClock, hm.c_str());
-      for (int i = 0; i < 5 && i < (int)hm.length(); i++) {
-        char ch[2] = {hm[i], 0};
-        setText(nDig[i], ch);
-      }
+      bigClockSet(clkStart, t.tm_hour, t.tm_min);
+      bigClockSet(clkNight, t.tm_hour, t.tm_min);
     }
     String d = String(WEEKDAY_LONG[t.tm_wday]) + ", " + t.tm_mday + ". " + MONTH_LONG[t.tm_mon];
     if (d != lastDateShown) {
@@ -1719,7 +1792,7 @@ static void updateStart(const struct tm& t, bool tv, const RadioStatus& rs) {
   } else {
     const char* msg = netConnected() ? "Uhrzeit wird geholt …" : "Bitte WLAN einrichten";
     setText(lbDate, msg);
-    setText(lbClock, "--:--");
+    bigClockSet(clkStart, -1, 0);
     lastMinuteShown = -1;
     lastDateShown = "";
   }
@@ -1874,7 +1947,7 @@ static void uiTick(lv_timer_t*) {
     target = off ? 0 : (night ? cfg.s.nightBrightness : cfg.s.brightness);
   }
   if (lv_scr_act() == scrNight) {
-    for (int i = 0; i < 5; i++) setColor(nDig[i], NIGHT_COLORS[cfg.s.clockColor]);
+    bigClockColor(clkNight, NIGHT_COLORS[cfg.s.clockColor]);
   }
   displaySetTarget(target);
 }
