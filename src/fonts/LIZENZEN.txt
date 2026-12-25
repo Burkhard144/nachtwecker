@@ -1,0 +1,8 @@
+Schriften in diesem Ordner (als Bitmap-Schriften fuer LVGL umgewandelt)
+
+- nw_font_*, nw_clock_*: Montserrat (SIL Open Font License 1.1)
+- nw_gclock_*: Google Sans, Gewicht 500 (SIL Open Font License 1.1),
+  Copyright 2025 The Google Sans Project Authors (github.com/googlefonts/googlesans)
+- nw_icon_*: Font Awesome Free (SIL Open Font License 1.1)
+
+Volltext der SIL Open Font License 1.1: https://openfontlicense.org

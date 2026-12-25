@@ -21,9 +21,9 @@ LV_FONT_DECLARE(nw_font_16);
 LV_FONT_DECLARE(nw_font_20);
 LV_FONT_DECLARE(nw_font_28);
 LV_FONT_DECLARE(nw_font_40);
-LV_FONT_DECLARE(nw_clock_100);
-LV_FONT_DECLARE(nw_clock_118);
-LV_FONT_DECLARE(nw_clock_156);
+LV_FONT_DECLARE(nw_gclock_100);
+LV_FONT_DECLARE(nw_gclock_118);
+LV_FONT_DECLARE(nw_gclock_168);
 LV_FONT_DECLARE(nw_font_32);
 LV_FONT_DECLARE(nw_icon_18);
 LV_FONT_DECLARE(nw_icon_24);
@@ -264,7 +264,7 @@ static void setHidden(lv_obj_t* o, bool h) {
 // ---- Grosse Uhr ----
 // Stunden ohne fuehrende Null (4:23), jede Ziffer auf festem Platz, damit die Uhr
 // beim Umspringen nicht wandert, als Ganzes mittig. Der Doppelpunkt besteht aus
-// zwei Punkten und ist halb so gross wie der der Schrift.
+// zwei Punkten, nach dem Muster des Nutzers (Ziffern: Google Sans 500).
 struct BigClock {
   lv_obj_t* box = nullptr;
   lv_obj_t* dig[4] = {};
@@ -324,22 +324,25 @@ static void bigClockCreate(BigClock& c, lv_obj_t* parent, const lv_font_t* font,
   lv_obj_clear_flag(c.box, LV_OBJ_FLAG_SCROLLABLE);
   int lh = lv_font_get_line_height(font);
   lv_obj_set_height(c.box, lh);
-  c.dw = dw;
+  lv_font_glyph_dsc_t g;
+  lv_font_get_glyph_dsc(font, &g, '7', 0);
+  int base = lh - font->base_line;  // Grundlinie im Label
+  int cap = g.box_h + g.ofs_y;      // Ziffernhoehe ueber der Grundlinie
+  // Ziffernabstand wie im Muster: 83 % der Ziffernhoehe pro Ziffer
+  c.dw = dw > 0 ? dw : cap * 83 / 100;
   for (int i = 0; i < 4; i++) {
     c.dig[i] = label(c.box, font, col, "-");
-    lv_obj_set_width(c.dig[i], dw);
+    lv_obj_set_width(c.dig[i], c.dw);
     lv_obj_set_style_text_align(c.dig[i], LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_y(c.dig[i], 0);
   }
-  // Doppelpunkt der Schrift ausmessen und halb so gross nachbauen
-  lv_font_glyph_dsc_t g;
-  lv_font_get_glyph_dsc(font, &g, ':', 0);
-  int centerY = lh - font->base_line - g.ofs_y - g.box_h / 2;  // Mitte des Doppelpunkts
-  c.dotD = g.box_w / 2 < 4 ? 4 : g.box_w / 2;
-  int dist = (g.box_h - g.box_w) / 2;                          // Abstand der Punktmitten
-  c.dotY0 = centerY - dist / 2 - c.dotD / 2;
-  c.dotY1 = centerY + dist / 2 - c.dotD / 2;
-  c.cw = c.dotD * 2 + 6;
+  // Doppelpunkt nach Muster: Punkte 20 % der Ziffernhoehe, der untere sitzt auf
+  // der Grundlinie, der obere mittig bei 63 % der Ziffernhoehe.
+  c.dotD = cap * 20 / 100;
+  if (c.dotD < 4) c.dotD = 4;
+  c.dotY1 = base - c.dotD;
+  c.dotY0 = base - cap * 63 / 100 - c.dotD / 2;
+  c.cw = c.dotD + 2 * (cap * 10 / 100);
   for (int i = 0; i < 2; i++) {
     lv_obj_t* d = lv_obj_create(c.box);
     lv_obj_remove_style_all(d);
@@ -583,8 +586,8 @@ static void buildStart(lv_obj_t* pg) {
   lv_label_set_long_mode(lbRadioInd, LV_LABEL_LONG_DOT);
   lv_obj_set_style_max_width(lbRadioInd, 200, 0);
 
-  bigClockCreate(clkStart, pg, &nw_clock_118, 78, CLOCK_COLORS[0]);
-  lv_obj_align(clkStart.box, LV_ALIGN_TOP_MID, 0, 32);
+  bigClockCreate(clkStart, pg, &nw_gclock_118, 0, CLOCK_COLORS[0]);
+  lv_obj_align(clkStart.box, LV_ALIGN_TOP_MID, 0, 37);
 
   // Wetter
   lv_obj_t* w = card(pg, 14, 160, 221, 74);
@@ -1303,7 +1306,7 @@ static void buildRing() {
   lv_obj_t* hdr = label(scrRing, &nw_font_12, COL_ACCENT, IC_BELL "  WECKER");
   lv_obj_set_style_text_letter_space(hdr, 2, 0);
   lv_obj_align(hdr, LV_ALIGN_TOP_MID, 0, 20);
-  bigClockCreate(clkRing, scrRing, &nw_clock_100, 66, COL_TEXT);
+  bigClockCreate(clkRing, scrRing, &nw_gclock_100, 0, COL_TEXT);
   lv_obj_align(clkRing.box, LV_ALIGN_TOP_MID, 0, 42);
   lbRingSub = label(scrRing, &nw_font_14, COL_TEXT2, "");
   lv_obj_align(lbRingSub, LV_ALIGN_TOP_MID, 0, 158);
@@ -1346,7 +1349,7 @@ static void buildNight() {
   lbNDate = label(scrNight, &nw_font_32, COL_NIGHT_TXT, "");
   lv_obj_align(lbNDate, LV_ALIGN_TOP_MID, 0, 12);
   // Nachtuhr: grosse Ziffern auf festen Plaetzen, mittig
-  bigClockCreate(clkNight, scrNight, &nw_clock_156, 106, 0x3A78B5);
+  bigClockCreate(clkNight, scrNight, &nw_gclock_168, 0, 0x3A78B5);
   lv_obj_align(clkNight.box, LV_ALIGN_CENTER, 0, 10);
   lbNAlarm = label(scrNight, &nw_font_14, COL_NIGHT_TXT, "");
   lv_obj_align(lbNAlarm, LV_ALIGN_BOTTOM_LEFT, 18, -14);
