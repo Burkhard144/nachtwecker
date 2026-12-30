@@ -13,6 +13,7 @@
 #include <esp_wifi.h>
 #include <esp_heap_caps.h>
 #include "webget.h"
+#include "climate.h"
 
 static WebServer server(80);
 static bool serverStarted = false;
@@ -213,6 +214,10 @@ static void handleStatus() {
   d["heap"] = ESP.getFreeHeap();
   d["heapInternal"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   d["heapBlock"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+  if (climateOk()) {
+    d["roomTemp"] = roundf(climateTemp() * 10) / 10;
+    d["roomHum"] = roundf(climateHum());
+  }
   d["psram"] = ESP.getFreePsram();
   String s;
   serializeJson(d, s);

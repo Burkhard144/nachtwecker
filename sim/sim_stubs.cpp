@@ -130,3 +130,8 @@ void displayWake() {}
 uint32_t displayIdleMs() { return 0; }
 bool displayTouchActive() { return false; }
 void displaySetRotation180(bool) {}
+
+// Raumsensor
+bool climateOk() { return true; }
+float climateTemp() { return 21.4f; }
+float climateHum() { return 45.0f; }

@@ -9,6 +9,7 @@
 #include "radio.h"
 #include "weather.h"
 #include "alarms.h"
+#include "climate.h"
 
 void setup() {
   Serial.begin(115200);
@@ -23,6 +24,7 @@ void setup() {
   radioBegin();
   radioSetVolume(cfg.s.volume);
   weatherBegin();
+  climateBegin();
 }
 
 void loop() {
@@ -31,5 +33,6 @@ void loop() {
   radioLoop();
   alarmsLoop();
   configLoop();
+  climateLoop();
   delay(2);
 }

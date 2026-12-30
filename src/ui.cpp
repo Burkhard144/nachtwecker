@@ -10,6 +10,7 @@
 #include "radio.h"
 #include "alarms.h"
 #include "weather.h"
+#include "climate.h"
 #include "net.h"
 #include "display.h"
 #include <lvgl.h>
@@ -86,6 +87,7 @@ static lv_obj_t* ovUpdate = nullptr;
 static lv_obj_t *ovUpdLabel, *ovUpdBar;
 
 // Start
+static lv_obj_t* lbRoom;
 static lv_obj_t *lbDate, *lbRadioInd, *lbWifi, *lbWIcon, *lbWTemp, *lbWDesc, *lbWSub, *lbNA1, *lbNA2, *lbNA3;
 // Radio
 static lv_obj_t *btnAll, *btnFav, *stList, *lbRStatus, *lbRName, *lbRTitle, *lbPlayIcon, *lbVol, *slVol;
@@ -576,6 +578,19 @@ static void buildNav(lv_obj_t* scr) {
 
 static void onAlarmCard(lv_event_t*) { setPage(2); }
 
+static void updateRoom() {
+  if (!climateOk()) {
+    setHidden(lbRoom, true);
+    return;
+  }
+  char b[64];
+  snprintf(b, sizeof(b), "Innen %.1f °C · Luftfeuchte %d %%", climateTemp(), (int)lroundf(climateHum()));
+  for (char* p = b; *p; p++)
+    if (*p == '.') *p = ',';  // deutsches Komma
+  setText(lbRoom, b);
+  setHidden(lbRoom, false);
+}
+
 static void buildStart(lv_obj_t* pg) {
   lbDate = label(pg, &nw_font_14, COL_TEXT2, "");
   lv_obj_set_pos(lbDate, 14, 11);
@@ -588,6 +603,11 @@ static void buildStart(lv_obj_t* pg) {
 
   bigClockCreate(clkStart, pg, &nw_gclock_118, 0, CLOCK_COLORS[0]);
   lv_obj_align(clkStart.box, LV_ALIGN_TOP_MID, 0, 37);
+
+  // Raumklima (nur sichtbar, wenn der Sensor angeschlossen ist)
+  lbRoom = label(pg, &nw_font_14, COL_TEXT2, "");
+  lv_obj_align(lbRoom, LV_ALIGN_TOP_MID, 0, 132);
+  lv_obj_add_flag(lbRoom, LV_OBJ_FLAG_HIDDEN);
 
   // Wetter
   lv_obj_t* w = card(pg, 14, 160, 221, 74);
@@ -1779,6 +1799,7 @@ static void showUpdateOverlay() {
 // Laufende Aktualisierung (alle 250 ms)
 
 static void updateStart(const struct tm& t, bool tv, const RadioStatus& rs) {
+  updateRoom();
   // Uhr
   if (tv) {
     if (t.tm_min != lastMinuteShown) {
