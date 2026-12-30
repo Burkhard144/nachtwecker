@@ -108,6 +108,7 @@ static Alarm editA;
 // Wecker klingelt
 static lv_obj_t *lbRingSub, *lbSnoozeSub, *ringCircle;
 // Nacht
+static lv_obj_t* lbNTemp;
 static lv_obj_t *lbNDate, *lbNAlarm, *lbNRadio, *lbNHint;
 
 // Dialog-Zustaende
@@ -579,10 +580,23 @@ static void buildNav(lv_obj_t* scr) {
 static void onAlarmCard(lv_event_t*) { setPage(2); }
 
 static void updateRoom() {
+  static int nightLayout = -1;  // 0 Datum mittig, 1 Datum links + Temperatur rechts
+  int lay = climateOk() ? 1 : 0;
+  if (lay != nightLayout) {
+    nightLayout = lay;
+    if (lay) lv_obj_align(lbNDate, LV_ALIGN_TOP_LEFT, 14, 12);
+    else lv_obj_align(lbNDate, LV_ALIGN_TOP_MID, 0, 12);
+    setHidden(lbNTemp, !lay);
+  }
   if (!climateOk()) {
     setHidden(lbRoom, true);
     return;
   }
+  char nt[16];
+  snprintf(nt, sizeof(nt), "%.1f °C", climateTemp());
+  for (char* p = nt; *p; p++)
+    if (*p == '.') *p = ',';
+  setText(lbNTemp, nt);
   char b[64];
   snprintf(b, sizeof(b), "Innen %.1f °C · Luftfeuchte %d %%", climateTemp(), (int)lroundf(climateHum()));
   for (char* p = b; *p; p++)
@@ -1368,6 +1382,10 @@ static void buildNight() {
   lv_obj_add_event_cb(scrNight, onNightTap, LV_EVENT_CLICKED, nullptr);
   lbNDate = label(scrNight, &nw_font_32, COL_NIGHT_TXT, "");
   lv_obj_align(lbNDate, LV_ALIGN_TOP_MID, 0, 12);
+  // Raumtemperatur rechts neben dem Datum (nur mit Sensor)
+  lbNTemp = label(scrNight, &nw_font_32, COL_NIGHT_TXT, "");
+  lv_obj_align(lbNTemp, LV_ALIGN_TOP_RIGHT, -14, 12);
+  lv_obj_add_flag(lbNTemp, LV_OBJ_FLAG_HIDDEN);
   // Nachtuhr: grosse Ziffern auf festen Plaetzen, mittig
   bigClockCreate(clkNight, scrNight, &nw_gclock_168, 0, 0x3A78B5);
   lv_obj_align(clkNight.box, LV_ALIGN_CENTER, 0, 10);
@@ -1811,7 +1829,10 @@ static void updateStart(const struct tm& t, bool tv, const RadioStatus& rs) {
     if (d != lastDateShown) {
       lastDateShown = d;
       setText(lbDate, d.c_str());
-      setText(lbNDate, d.c_str());
+      // Nachtmodus: kurzes Datum, damit Platz fuer die Temperatur bleibt
+      char nd[40];
+      snprintf(nd, sizeof(nd), "%s, %d.%d.", WEEKDAY_LONG[t.tm_wday], t.tm_mday, t.tm_mon + 1);
+      setText(lbNDate, nd);
     }
   } else {
     const char* msg = netConnected() ? "Uhrzeit wird geholt …" : "Bitte WLAN einrichten";
