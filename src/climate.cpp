@@ -5,28 +5,110 @@ static const uint8_t AHT_ADDR = 0x38;
 
 static TwoWire& bus = Wire1;  // zweiter I2C-Bus, der Touch nutzt Wire (Bus 0)
 static int pinSda = 17, pinScl = 18;
+static bool useSoft = false;  // true: Sensor wird direkt ueber die Pins angesprochen
 static bool present = false;
-static int state = 0;   // 0 warten, 1 Messung laeuft
+static int state = 0;  // 0 warten, 1 Messung laeuft
 static uint32_t tNext = 0, tStart = 0, tLastOk = 0;
 static float temp = NAN, hum = NAN;
 static int fails = 0;
-static char diag[96] = "Raumsensor: wird gesucht …";
+static char diag[112] = "Raumsensor: wird gesucht …";
 
-static void startBus(int sda, int scl) {
-  bus.end();
-  bus.begin(sda, scl, 100000);
-  bus.setTimeOut(30);
-  pinSda = sda;
-  pinScl = scl;
+// ---------------- I2C direkt ueber die Pins (ohne Treiber) ----------------
+static inline void dly() { delayMicroseconds(6); }
+static inline void lineLow(int p) {
+  digitalWrite(p, LOW);
+  pinMode(p, OUTPUT);
+}
+static inline void lineRel(int p) { pinMode(p, INPUT_PULLUP); }
+static void sclRel() {
+  lineRel(pinScl);
+  uint32_t t = micros();
+  while (!digitalRead(pinScl) && micros() - t < 2000) {}  // Sensor darf den Takt halten
+}
+static void swStart() {
+  lineRel(pinSda);
+  sclRel();
+  dly();
+  lineLow(pinSda);
+  dly();
+  lineLow(pinScl);
+  dly();
+}
+static void swStop() {
+  lineLow(pinSda);
+  dly();
+  sclRel();
+  dly();
+  lineRel(pinSda);
+  dly();
+}
+static bool swWrite(uint8_t b) {
+  for (int i = 7; i >= 0; i--) {
+    if (b & (1 << i)) lineRel(pinSda);
+    else lineLow(pinSda);
+    dly();
+    sclRel();
+    dly();
+    lineLow(pinScl);
+  }
+  lineRel(pinSda);
+  dly();
+  sclRel();
+  dly();
+  bool ack = !digitalRead(pinSda);
+  lineLow(pinScl);
+  dly();
+  return ack;
+}
+static uint8_t swRead(bool ack) {
+  uint8_t b = 0;
+  lineRel(pinSda);
+  for (int i = 0; i < 8; i++) {
+    dly();
+    sclRel();
+    dly();
+    b = (b << 1) | (digitalRead(pinSda) ? 1 : 0);
+    lineLow(pinScl);
+  }
+  if (ack) lineLow(pinSda);
+  else lineRel(pinSda);
+  dly();
+  sclRel();
+  dly();
+  lineLow(pinScl);
+  lineRel(pinSda);
+  dly();
+  return b;
 }
 
-static bool ack(uint8_t addr) {
-  bus.beginTransmission(addr);
+// ---------------- gemeinsame Zugriffe ----------------
+static bool devWrite(const uint8_t* d, int n) {
+  if (useSoft) {
+    swStart();
+    bool ok = swWrite(AHT_ADDR << 1);
+    for (int i = 0; ok && i < n; i++) ok = swWrite(d[i]);
+    swStop();
+    return ok;
+  }
+  bus.beginTransmission(AHT_ADDR);
+  bus.write(d, n);
   return bus.endTransmission() == 0;
 }
+static bool devRead(uint8_t* d, int n) {
+  if (useSoft) {
+    swStart();
+    bool ok = swWrite((AHT_ADDR << 1) | 1);
+    if (ok)
+      for (int i = 0; i < n; i++) d[i] = swRead(i < n - 1);
+    swStop();
+    return ok;
+  }
+  if (bus.requestFrom(AHT_ADDR, (uint8_t)n) != n) return false;
+  for (int i = 0; i < n; i++) d[i] = bus.read();
+  return true;
+}
 
-// Prueft eine Leitung ohne I2C: haengt dort ein Sensor mit Strom (Pull-up),
-// ist die Leitung offen oder liegt sie auf Masse?
+// Prueft eine Leitung: Sensor mit Strom (Pull-up), offen oder auf Masse?
 static const char* lineState(int pin) {
   pinMode(pin, INPUT_PULLDOWN);
   delay(2);
@@ -40,44 +122,62 @@ static const char* lineState(int pin) {
   return "auf Masse";
 }
 
-// Sucht den AHT20; probiert beide Belegungen von IO17/IO18
+static void initSensor() {
+  uint8_t st = 0;
+  devRead(&st, 1);
+  if ((st & 0x08) == 0) {
+    const uint8_t cmd[3] = {0xBE, 0x08, 0x00};
+    devWrite(cmd, 3);
+    delay(10);
+  }
+}
+
+// Sucht den AHT20: erst ueber den I2C-Treiber, dann direkt ueber die Pins,
+// jeweils in beiden Belegungen von IO17/IO18.
 static bool findSensor() {
+  const int pins[2][2] = {{17, 18}, {18, 17}};
   bus.end();
   const char* s17 = lineState(17);
   const char* s18 = lineState(18);
-  const int pins[2][2] = {{17, 18}, {18, 17}};
-  int other = -1;
-  for (auto& p : pins) {
-    startBus(p[0], p[1]);
+  int hw[2] = {-1, -1};
+  for (int k = 0; k < 2; k++) {
+    useSoft = false;
+    pinSda = pins[k][0];
+    pinScl = pins[k][1];
+    if (!bus.begin(pinSda, pinScl, 100000)) {
+      hw[k] = 99;
+      continue;
+    }
+    bus.setTimeOut(50);
     delay(5);
-    if (ack(AHT_ADDR)) {
-      // Kalibrierung pruefen, sonst initialisieren
-      bus.requestFrom(AHT_ADDR, (uint8_t)1);
-      uint8_t st = bus.available() ? bus.read() : 0;
-      if ((st & 0x08) == 0) {
-        bus.beginTransmission(AHT_ADDR);
-        bus.write(0xBE);
-        bus.write(0x08);
-        bus.write(0x00);
-        bus.endTransmission();
-        delay(10);
-      }
+    uint8_t st;
+    bus.beginTransmission(AHT_ADDR);
+    hw[k] = bus.endTransmission();
+    if (hw[k] == 0 || devRead(&st, 1)) {  // Antwort ueber den Treiber
+      initSensor();
       snprintf(diag, sizeof(diag), "Raumsensor: gefunden (SDA IO%d, SCL IO%d)", pinSda, pinScl);
       Serial.println(diag);
       return true;
     }
-    if (other < 0)
-      for (uint8_t a = 0x08; a < 0x78; a++)
-        if (ack(a)) {
-          other = a;
-          break;
-        }
+    bus.end();
   }
-  startBus(17, 18);
-  if (other >= 0)
-    snprintf(diag, sizeof(diag), "Raumsensor: Gerät 0x%02X gefunden, aber kein AHT20", other);
-  else
-    snprintf(diag, sizeof(diag), "Raumsensor: keine Antwort · IO17 %s · IO18 %s", s17, s18);
+  for (int k = 0; k < 2; k++) {
+    useSoft = true;
+    pinSda = pins[k][0];
+    pinScl = pins[k][1];
+    lineRel(pinSda);
+    lineRel(pinScl);
+    delay(2);
+    uint8_t st;
+    if (devRead(&st, 1)) {
+      initSensor();
+      snprintf(diag, sizeof(diag), "Raumsensor: gefunden direkt (SDA IO%d, SCL IO%d)", pinSda, pinScl);
+      Serial.println(diag);
+      return true;
+    }
+  }
+  useSoft = false;
+  snprintf(diag, sizeof(diag), "Raumsensor: keine Antwort · IO17 %s · IO18 %s · Code %d/%d/D", s17, s18, hw[0], hw[1]);
   Serial.println(diag);
   return false;
 }
@@ -97,11 +197,8 @@ void climateLoop() {
       tNext = now + (present ? 300 : 30000);
       return;
     }
-    bus.beginTransmission(AHT_ADDR);
-    bus.write(0xAC);
-    bus.write(0x33);
-    bus.write(0x00);
-    if (bus.endTransmission() != 0) {
+    const uint8_t cmd[3] = {0xAC, 0x33, 0x00};
+    if (!devWrite(cmd, 3)) {
       if (++fails >= 3) present = false;
       snprintf(diag, sizeof(diag), "Raumsensor: antwortet nicht mehr");
       tNext = now + 5000;
@@ -115,13 +212,12 @@ void climateLoop() {
   state = 0;
   tNext = now + 30000;  // alle 30 Sekunden messen
   uint8_t d[7] = {0};
-  if (bus.requestFrom(AHT_ADDR, (uint8_t)7) != 7) {
+  if (!devRead(d, 7)) {
     if (++fails >= 3) present = false;
     snprintf(diag, sizeof(diag), "Raumsensor: Messung fehlgeschlagen");
     tNext = now + 5000;
     return;
   }
-  for (int i = 0; i < 7; i++) d[i] = bus.read();
   if (d[0] & 0x80) {  // noch beschaeftigt: gleich nochmal
     tNext = now + 300;
     return;
@@ -143,7 +239,7 @@ void climateLoop() {
     hum = hum * 0.7f + h * 0.3f;
   }
   tLastOk = now;
-  snprintf(diag, sizeof(diag), "Raumsensor: %.1f °C · %d %%", temp, (int)lroundf(hum));
+  snprintf(diag, sizeof(diag), "Raumsensor: %.1f °C · %d %%%s", temp, (int)lroundf(hum), useSoft ? " (direkt)" : "");
   for (char* p = diag; *p; p++)
     if (*p == '.') *p = ',';
 }
