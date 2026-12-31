@@ -214,6 +214,7 @@ static void handleStatus() {
   d["heap"] = ESP.getFreeHeap();
   d["heapInternal"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   d["heapBlock"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+  d["roomSensor"] = climateDiag();
   if (climateOk()) {
     d["roomTemp"] = roundf(climateTemp() * 10) / 10;
     d["roomHum"] = roundf(climateHum());

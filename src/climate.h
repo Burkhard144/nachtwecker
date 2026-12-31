@@ -8,3 +8,4 @@ void climateLoop();
 bool climateOk();          // Sensor vorhanden und Messwert aktuell
 float climateTemp();       // Grad Celsius
 float climateHum();        // relative Feuchte in Prozent
+const char* climateDiag(); // Zustand als Klartext fuer die Anzeige

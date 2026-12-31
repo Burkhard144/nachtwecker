@@ -88,6 +88,7 @@ static lv_obj_t *ovUpdLabel, *ovUpdBar;
 
 // Start
 static lv_obj_t* lbRoom;
+static lv_obj_t* dlgSensor = nullptr;  // Sensorzustand im WLAN-Fenster
 static lv_obj_t *lbDate, *lbRadioInd, *lbWifi, *lbWIcon, *lbWTemp, *lbWDesc, *lbWSub, *lbNA1, *lbNA2, *lbNA3;
 // Radio
 static lv_obj_t *btnAll, *btnFav, *stList, *lbRStatus, *lbRName, *lbRTitle, *lbPlayIcon, *lbVol, *slVol;
@@ -1407,6 +1408,7 @@ static void closeModal() {
   if (modal) lv_obj_del_async(modal);  // nie im eigenen Ereignis loeschen
   modal = nullptr;
   dlgList = dlgStatus = dlgTa = dlgKb = nullptr;
+  dlgSensor = nullptr;
   dlgKind = 0;
   refreshSettings();
 }
@@ -1575,7 +1577,7 @@ static void openWifiDialog(bool scan) {
   lv_obj_set_pos(dlgStatus, 14, 40);
   lv_obj_set_width(dlgStatus, 400);
   lv_label_set_long_mode(dlgStatus, LV_LABEL_LONG_DOT);
-  dlgList = card(modal, 12, 60, 456, 196);
+  dlgList = card(modal, 12, 60, 456, 176);
   lv_obj_add_flag(dlgList, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_flex_flow(dlgList, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_clip_corner(dlgList, true, 0);
@@ -1586,6 +1588,10 @@ static void openWifiDialog(bool scan) {
   lv_obj_t* ver = label(modal, &nw_font_12, COL_MUTED, "");
   lv_label_set_text_fmt(ver, "Version " NW_VERSION " · %u kB", (unsigned)(freeInternalKb()));
   lv_obj_align(ver, LV_ALIGN_TOP_RIGHT, -76, 20);
+  dlgSensor = label(modal, &nw_font_12, COL_MUTED, climateDiag());
+  lv_obj_set_pos(dlgSensor, 16, 243);
+  lv_obj_set_width(dlgSensor, 448);
+  lv_label_set_long_mode(dlgSensor, LV_LABEL_LONG_DOT);
   lastConnShown = -1;
   if (scan) onWifiRescan(nullptr);
   else {
@@ -1926,6 +1932,7 @@ static void uiTick(lv_timer_t*) {
 
   // Dialoge
   if (modal && dlgKind == 1) {
+    if (dlgSensor) setText(dlgSensor, climateDiag());
     if (netScanState() == 2 && lastScanShown != 2) {
       lastScanShown = 2;
       fillWifiList();

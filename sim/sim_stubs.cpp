@@ -135,3 +135,4 @@ void displaySetRotation180(bool) {}
 bool climateOk() { return true; }
 float climateTemp() { return 21.4f; }
 float climateHum() { return 45.0f; }
+const char* climateDiag() { return "Raumsensor: 21,4 °C · 45 %"; }
