@@ -3,7 +3,7 @@
 
 static const uint8_t AHT_ADDR = 0x38;
 
-static TwoWire bus(1);  // eigener I2C-Bus, der Touch nutzt Bus 0
+static TwoWire& bus = Wire1;  // zweiter I2C-Bus, der Touch nutzt Wire (Bus 0)
 static int pinSda = 17, pinScl = 18;
 static bool present = false;
 static int state = 0;   // 0 warten, 1 Messung laeuft
@@ -25,8 +25,26 @@ static bool ack(uint8_t addr) {
   return bus.endTransmission() == 0;
 }
 
+// Prueft eine Leitung ohne I2C: haengt dort ein Sensor mit Strom (Pull-up),
+// ist die Leitung offen oder liegt sie auf Masse?
+static const char* lineState(int pin) {
+  pinMode(pin, INPUT_PULLDOWN);
+  delay(2);
+  bool pd = digitalRead(pin);
+  pinMode(pin, INPUT_PULLUP);
+  delay(2);
+  bool pu = digitalRead(pin);
+  pinMode(pin, INPUT);
+  if (pd) return "Spannung da";
+  if (pu) return "offen";
+  return "auf Masse";
+}
+
 // Sucht den AHT20; probiert beide Belegungen von IO17/IO18
 static bool findSensor() {
+  bus.end();
+  const char* s17 = lineState(17);
+  const char* s18 = lineState(18);
   const int pins[2][2] = {{17, 18}, {18, 17}};
   int other = -1;
   for (auto& p : pins) {
@@ -59,7 +77,7 @@ static bool findSensor() {
   if (other >= 0)
     snprintf(diag, sizeof(diag), "Raumsensor: Gerät 0x%02X gefunden, aber kein AHT20", other);
   else
-    snprintf(diag, sizeof(diag), "Raumsensor: nicht gefunden – keine Antwort an IO17/IO18");
+    snprintf(diag, sizeof(diag), "Raumsensor: keine Antwort · IO17 %s · IO18 %s", s17, s18);
   Serial.println(diag);
   return false;
 }
