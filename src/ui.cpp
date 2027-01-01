@@ -114,7 +114,7 @@ static lv_obj_t *lbNDate, *lbNAlarm, *lbNRadio, *lbNHint;
 
 // Dialog-Zustaende
 static lv_obj_t *dlgList = nullptr, *dlgStatus = nullptr, *dlgTa = nullptr, *dlgKb = nullptr;
-static int dlgKind = 0;  // 1 WLAN, 2 Passwort, 3 Ort, 4 Nachtzeit, 5 Display aus
+static int dlgKind = 0;  // 1 WLAN, 2 Passwort, 3 Ort, 4 Nachtzeit, 5 Display aus, 6 Temperatur
 static lv_obj_t* offDay[4];
 static lv_obj_t* offNight[4];
 static const char* OFF_TXT[4] = {"Nie", "1 Min", "5 Min", "15 Min"};
@@ -580,6 +580,9 @@ static void buildNav(lv_obj_t* scr) {
 
 static void onAlarmCard(lv_event_t*) { setPage(2); }
 
+static void openTempDialog();
+static void onRoomTap(lv_event_t*) { openTempDialog(); }
+
 static void updateRoom() {
   static int nightLayout = -1;  // 0 Datum mittig, 1 Datum links + Temperatur rechts
   int lay = climateOk() ? 1 : 0;
@@ -623,6 +626,9 @@ static void buildStart(lv_obj_t* pg) {
   lbRoom = label(pg, &nw_font_14, COL_TEXT2, "");
   lv_obj_align(lbRoom, LV_ALIGN_TOP_MID, 0, 132);
   lv_obj_add_flag(lbRoom, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(lbRoom, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_ext_click_area(lbRoom, 12);
+  lv_obj_add_event_cb(lbRoom, onRoomTap, LV_EVENT_CLICKED, nullptr);
 
   // Wetter
   lv_obj_t* w = card(pg, 14, 160, 221, 74);
@@ -1743,6 +1749,64 @@ static lv_obj_t* smallRoller(lv_obj_t* p, int x, int y, const String& opts, int 
   return r;
 }
 
+// ---- Raumtemperatur angleichen ----
+static lv_obj_t *lbTMeas, *lbTOff, *lbTShow;
+static void fmtC(char* b, size_t n, const char* pre, float v, bool sign = false) {
+  snprintf(b, n, sign ? "%s%+.1f °C" : "%s%.1f °C", pre, v);
+  for (char* p = b; *p; p++)
+    if (*p == '.') *p = ',';
+}
+static void refreshTempDialog() {
+  if (dlgKind != 6) return;
+  char b[48];
+  if (climateOk()) fmtC(b, sizeof(b), "Gemessen: ", climateTempRaw());
+  else snprintf(b, sizeof(b), "Gemessen: –");
+  setText(lbTMeas, b);
+  fmtC(b, sizeof(b), "", cfg.s.tempOffset10 / 10.0f, true);
+  if (cfg.s.tempOffset10 == 0) snprintf(b, sizeof(b), "0,0 °C");
+  setText(lbTOff, b);
+  if (climateOk()) {
+    char h[24];
+    fmtC(b, sizeof(b), "Angezeigt: ", climateTemp());
+    snprintf(h, sizeof(h), " · %d %%", (int)lroundf(climateHum()));
+    strncat(b, h, sizeof(b) - strlen(b) - 1);
+  } else snprintf(b, sizeof(b), "Angezeigt: –");
+  setText(lbTShow, b);
+}
+static void onTempStep(lv_event_t* e) {
+  int d = (int)(intptr_t)lv_event_get_user_data(e);
+  int v = cfg.s.tempOffset10 + d * 5;  // Schritte von 0,5 °C
+  if (v < -100) v = -100;
+  if (v > 100) v = 100;
+  cfg.s.tempOffset10 = v;
+  configSave();
+  refreshTempDialog();
+  updateRoom();
+}
+static void openTempDialog() {
+  newModal("Raumtemperatur angleichen");
+  dlgKind = 6;
+  lv_obj_t* c = card(modal, 12, 56, 456, 150);
+  lbTMeas = label(c, &nw_font_14, COL_TEXT2, "");
+  lv_obj_set_pos(lbTMeas, 16, 12);
+  lv_obj_t* k = label(c, &nw_font_14, COL_TEXT, "Korrektur");
+  lv_obj_set_pos(k, 16, 62);
+  button(c, 170, 50, 56, 48, 0, IC_MINUS, &nw_icon_18, onTempStep, (void*)-1);
+  lbTOff = label(c, &nw_font_20, COL_TEXT, "");
+  lv_obj_set_width(lbTOff, 120);
+  lv_obj_set_style_text_align(lbTOff, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(lbTOff, 232, 62);
+  button(c, 358, 50, 56, 48, 0, IC_PLUS, &nw_icon_18, onTempStep, (void*)1);
+  lbTShow = label(c, &nw_font_14, COL_ACCENT, "");
+  lv_obj_set_pos(lbTShow, 16, 116);
+  lv_obj_t* hint = label(modal, &nw_font_12, COL_MUTED, "Mit einem Thermometer daneben vergleichen. Die Luftfeuchte wird mit umgerechnet.");
+  lv_obj_set_pos(hint, 16, 216);
+  lv_obj_set_width(hint, 448);
+  lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
+  button(modal, 328, 264, 140, 44, 1, IC_CHECK " Fertig", &nw_font_14, onCloseModal);
+  refreshTempDialog();
+}
+
 static void openOffDialog() {
   newModal("Display ausschalten nach");
   dlgKind = 5;
@@ -1931,6 +1995,7 @@ static void uiTick(lv_timer_t*) {
   }
 
   // Dialoge
+  if (modal && dlgKind == 6) refreshTempDialog();
   if (modal && dlgKind == 1) {
     if (dlgSensor) setText(dlgSensor, climateDiag());
     if (netScanState() == 2 && lastScanShown != 2) {

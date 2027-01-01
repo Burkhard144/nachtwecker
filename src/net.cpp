@@ -218,6 +218,8 @@ static void handleStatus() {
   if (climateOk()) {
     d["roomTemp"] = roundf(climateTemp() * 10) / 10;
     d["roomHum"] = roundf(climateHum());
+    d["roomTempMeasured"] = roundf(climateTempRaw() * 10) / 10;
+    d["roomTempOffset"] = cfg.s.tempOffset10 / 10.0;
   }
   d["psram"] = ESP.getFreePsram();
   String s;

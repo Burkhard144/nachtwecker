@@ -80,6 +80,7 @@ int main() {
   simGeo = 2; lastGeoShown = -1; pump(); shot("12_ort_ergebnis");
   closeModal(); openNightDialog(); shot("13_nachtzeit");
   closeModal(); cfg.s.displayOff = 2; openOffDialog(); shot("15_display_aus");
+  closeModal(); openTempDialog(); shot("16_temperatur");
   closeModal(); refreshSettings(); setPage(3); shot("04b_einstellungen");
   closeModal();
   return 0;

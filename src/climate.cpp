@@ -1,5 +1,6 @@
 #include "climate.h"
 #include <Wire.h>
+#include "app.h"
 
 static const uint8_t AHT_ADDR = 0x38;
 
@@ -239,12 +240,25 @@ void climateLoop() {
     hum = hum * 0.7f + h * 0.3f;
   }
   tLastOk = now;
-  snprintf(diag, sizeof(diag), "Raumsensor: %.1f °C · %d %%%s", temp, (int)lroundf(hum), useSoft ? " (direkt)" : "");
+  snprintf(diag, sizeof(diag), "Raumsensor: %.1f °C · %d %% (gemessen %.1f °C)%s", climateTemp(), (int)lroundf(climateHum()), temp,
+           useSoft ? " direkt" : "");
   for (char* p = diag; *p; p++)
     if (*p == '.') *p = ',';
 }
 
 bool climateOk() { return present && !isnan(temp) && millis() - tLastOk < 180000; }
-float climateTemp() { return temp; }
-float climateHum() { return hum; }
+float climateTempRaw() { return temp; }
+float climateTemp() { return temp + cfg.s.tempOffset10 / 10.0f; }
+
+// Saettigungsdampfdruck (Magnus-Formel), hPa
+static float satVap(float t) { return 6.112f * expf(17.62f * t / (243.12f + t)); }
+
+// Die gemessene Feuchte gilt fuer die (zu warme) Sensortemperatur. Fuer die
+// korrigierte Temperatur wird sie ueber den Wasserdampfgehalt umgerechnet.
+float climateHum() {
+  if (isnan(hum)) return hum;
+  float e = hum / 100.0f * satVap(temp);
+  float rh = 100.0f * e / satVap(climateTemp());
+  return rh > 100 ? 100 : rh;
+}
 const char* climateDiag() { return diag; }
