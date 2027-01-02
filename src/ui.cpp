@@ -25,6 +25,7 @@ LV_FONT_DECLARE(nw_font_40);
 LV_FONT_DECLARE(nw_gclock_100);
 LV_FONT_DECLARE(nw_gclock_118);
 LV_FONT_DECLARE(nw_gclock_168);
+LV_FONT_DECLARE(nw_gclock_212);
 LV_FONT_DECLARE(nw_font_32);
 LV_FONT_DECLARE(nw_icon_18);
 LV_FONT_DECLARE(nw_icon_24);
@@ -110,7 +111,7 @@ static Alarm editA;
 static lv_obj_t *lbRingSub, *lbSnoozeSub, *ringCircle;
 // Nacht
 static lv_obj_t* lbNTemp;
-static lv_obj_t *lbNDate, *lbNAlarm, *lbNRadio, *lbNHint;
+static lv_obj_t *lbNDate, *lbNAlarm, *lbNRadio;
 
 // Dialog-Zustaende
 static lv_obj_t *dlgList = nullptr, *dlgStatus = nullptr, *dlgTa = nullptr, *dlgKb = nullptr;
@@ -361,7 +362,7 @@ static void bigClockCreate(BigClock& c, lv_obj_t* parent, const lv_font_t* font,
   bigClockSet(c, -1, 0);
 }
 
-static BigClock clkStart, clkNight, clkRing;
+static BigClock clkStart, clkNight, clkNightBig, clkRing;
 static void setBgOpa(lv_obj_t* o, lv_opa_t v) {
   if (lv_obj_get_style_bg_opa(o, 0) != v) lv_obj_set_style_bg_opa(o, v, 0);
 }
@@ -1396,10 +1397,12 @@ static void buildNight() {
   // Nachtuhr: grosse Ziffern auf festen Plaetzen, mittig
   bigClockCreate(clkNight, scrNight, &nw_gclock_168, 0, 0x3A78B5);
   lv_obj_align(clkNight.box, LV_ALIGN_CENTER, 0, 10);
+  // bei einstelliger Stunde (z. B. 7:03) passt eine deutlich groessere Schrift in die Breite
+  bigClockCreate(clkNightBig, scrNight, &nw_gclock_212, 0, 0x3A78B5);
+  lv_obj_align(clkNightBig.box, LV_ALIGN_CENTER, 0, 12);
+  lv_obj_add_flag(clkNightBig.box, LV_OBJ_FLAG_HIDDEN);
   lbNAlarm = label(scrNight, &nw_font_14, COL_NIGHT_TXT, "");
   lv_obj_align(lbNAlarm, LV_ALIGN_BOTTOM_LEFT, 18, -14);
-  lbNHint = label(scrNight, &nw_font_12, 0x3E6387, "Antippen zum Aufwecken");
-  lv_obj_align(lbNHint, LV_ALIGN_BOTTOM_MID, 0, -15);
   lbNRadio = label(scrNight, &nw_font_14, COL_NIGHT_TXT, "");
   lv_obj_align(lbNRadio, LV_ALIGN_BOTTOM_RIGHT, -18, -14);
 }
@@ -1893,7 +1896,10 @@ static void updateStart(const struct tm& t, bool tv, const RadioStatus& rs) {
     if (t.tm_min != lastMinuteShown) {
       lastMinuteShown = t.tm_min;
       bigClockSet(clkStart, t.tm_hour, t.tm_min);
-      bigClockSet(clkNight, t.tm_hour, t.tm_min);
+      bool big = t.tm_hour < 10;
+      bigClockSet(big ? clkNightBig : clkNight, t.tm_hour, t.tm_min);
+      setHidden(clkNightBig.box, !big);
+      setHidden(clkNight.box, big);
     }
     String d = String(WEEKDAY_LONG[t.tm_wday]) + ", " + t.tm_mday + ". " + MONTH_LONG[t.tm_mon];
     if (d != lastDateShown) {
@@ -2065,6 +2071,7 @@ static void uiTick(lv_timer_t*) {
   }
   if (lv_scr_act() == scrNight) {
     bigClockColor(clkNight, NIGHT_COLORS[cfg.s.clockColor]);
+    bigClockColor(clkNightBig, NIGHT_COLORS[cfg.s.clockColor]);
   }
   displaySetTarget(target);
 }
